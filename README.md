@@ -1,0 +1,119 @@
+# Configuration Space Explorer
+
+An undergraduate mathematics honors thesis project about how labeled particles move on graphs. The explorer lets you move two particles on a Y graph, count cells in the Abrams discretization of a finite simple graph, and inspect how those cells glue together for the Y example.
+
+## Run locally
+
+Use Python 3.12 or newer and a modern browser with WebGL for the 3D particle viewer. The app uses the Python standard library and bundles Three.js. SageMath is optional for regenerating the Y graph data and running the standalone examples. Node.js is used for the JavaScript tests.
+
+```sh
+git clone https://github.com/antonsmolyanyy/Configuration-Space-Explorer.git
+cd Configuration-Space-Explorer/y_graph_viewer
+python3 serve.py
+```
+
+Open [the local viewer](http://127.0.0.1:8765/) if the browser does not open automatically. Keep the server running while using the app. Stop it with Ctrl+C. Use `--no-open` to skip opening a browser or `--port 8766` to choose a different port. Serve the files over HTTP so the browser can load the modules, graph JSON, and calculator API.
+
+1. In the **Particle viewer**, select A or B, then drag the particle, click an arm, or use the arm and position controls. **Watch an exchange** moves A to the spare arm, B to A's original arm, and A to B's original arm.
+2. Open **Abrams cell counts**. The default Y graph with two labeled particles gives 12 vertices, 12 edges, and 0 squares. Choose another preset or enter vertex IDs and one edge endpoint pair per line to count cells for a different graph. List isolated vertices explicitly.
+3. Click **Generate configuration model** below the Y graph counts. Select a dot to see the two particle positions. Select a segment to highlight its endpoint configurations and the arm on which one particle moves. **Back to counts** returns to the calculation.
+
+## The graph and the two configuration spaces
+
+A finite graph is a topological space in which each edge is an interval. An ordered configuration of `n` particles is an `n`-tuple of distinct points on that space. Slot one belongs to particle A, slot two to B, and so on. Swapping two slots gives a different configuration.
+
+The particle viewer illustrates motion in the continuous space `Confₙ(G)`. A particle may be anywhere along an arm, and two particles may be arbitrarily close while their positions remain distinct.
+
+The Abrams complex `Dₙ(G)` is a cubical subcomplex of the product graph. Each slot of a cell holds a vertex or an edge. The closures of those factors must be pairwise disjoint. A vertex claims itself, and an edge claims both endpoints. Thus two Y arms cannot appear together in a cell because both claim the central vertex. A cell has dimension `k` when `k` particles have edge factors and can move independently.
+
+With suitable graph subdivision, the inclusion of the discretized space into the continuous one is a homotopy equivalence. The two-particle Y example satisfies the length conditions. Its discretization is a cycle even though its continuous configuration space has two-dimensional regions. [Williams, §5.1](https://scholar.rose-hulman.edu/rhumj/vol21/iss1/8/), [Kurlin, Example 2.1](https://www.intlpress.com/site/pub/files/_fulltext/journals/hha/2012/0014/0001/HHA-2012-14-1-a008.pdf)
+
+## Continuous Y graph viewer
+
+[y_graph.py](y_graph_viewer/y_graph.py) defines a SageMath graph with center `o` and leaves `a`, `b`, and `c`. It checks that the graph is a tree with degrees `3, 1, 1, 1`, then exports the coordinates, edge endpoints, and initial particles to [graph.json](y_graph_viewer/graph.json). The checked-in JSON is a reference snapshot. Running the exporter records the SageMath version and verifies the graph in SageMath.
+
+[app.mjs](y_graph_viewer/app.mjs) reads the JSON. It places spheres at the vertices and draws cylinders between each pair of edge endpoints. The position of a particle is stored as `{edge, t}`, where `t` runs from 0 at the center to 1 at the leaf. Three.js interpolates between those two endpoint coordinates to draw the particle. Pointer picking projects the pointer onto the graph plane and maps it back to a position on an arm.
+
+[motion.mjs](y_graph_viewer/motion.mjs) handles the collision rule and plans paths through the center when particles change arms. The intrinsic graph distance is `|s − t|` on one arm and `s + t` on two different arms. In particular, `t = 0` names the same center on every arm. Each frame checks the interval swept by the moving particle. If it would reach or pass the other particle, it stops at the nearest representable floating-point position on the original side. The viewer moves one particle at a time.
+
+[visual-clearance.mjs](y_graph_viewer/visual-clearance.mjs) separates the drawn markers when their projected circles would overlap. It works on copies of the positions. Collision detection, the coordinate controls, and the graph-distance readout use the underlying coordinates. Use **Enter a precise coordinate** to try separations smaller than the slider step.
+
+## Counting Abrams cells
+
+[counts.mjs](y_graph_viewer/counts.mjs) sends the vertex list, edge list, and particle count to [serve.py](y_graph_viewer/serve.py). The server calls `count_cells` in [abrams.py](y_graph_viewer/abrams.py). The counter accepts 1–24 vertices, up to 100 edges, and 1–8 labeled particles on finite simple graphs. It has a work limit for dense inputs.
+
+Let `v` be the number of vertices, `n` the number of particles, and `mₖ` the number of size-`k` matchings. A matching is a set of edges with disjoint endpoints. To build a `k`-cell, choose the matching, choose `n − k` stationary vertices from the `v − 2k` vertices left over, and assign all `n` factors to the labeled slots. The result is
+
+```text
+cₖ = n! × mₖ × binomial(v − 2k, n − k)
+```
+
+The matching count uses a cached recurrence on induced subgraphs. At a chosen vertex, a matching either leaves it unmatched or matches it to exactly one neighbor. The first case removes one vertex. Each case in the second removes two vertices and contributes one edge to the matching. The counter uses Python integers and sends large integer results as decimal strings so JavaScript can display them exactly. The UI also shows the alternating sum of the cell counts, the Euler characteristic.
+
+For the built-in Y graph, `m₀ = 1`, `m₁ = 3`, and `m₂ = 0`. There are `4 × 3 = 12` ordered choices of two distinct vertices. For a 1-cell, there are three choices of moving arm, two remaining leaves for the stationary particle, and two assignments of the particle labels. This gives `3 × 2 × 2 = 12` edges.
+
+### Subdivision checks
+
+`length_checks` uses breadth-first searches to check the shortest path between distinct vertices of degree other than 2 and the shortest cycle. The reported thresholds are at least `n − 1` edges for such a path and `n + 1` for a cycle, with at least `n` graph vertices. A failing check produces a warning while still reporting exact counts for the submitted graph. Subdivision is currently manual. [Williams, Theorem 5.4](https://scholar.rose-hulman.edu/rhumj/vol21/iss1/8/)
+
+## Building and drawing the glued complex
+
+`iter_cells` and `build_model` in [abrams.py](y_graph_viewer/abrams.py) construct the explicit model for small inputs. The code works in three steps.
+
+1. **Enumerate ordered factor tuples.** A factor is `('v', vertex_id)` or `('e', edge_index)`. Recursion fills one particle slot at a time and keeps track of the vertices already claimed by closed supports. A branch stops as soon as the next factor would reuse a claimed vertex.
+2. **Index the cells.** Each complete tuple receives an integer ID. The dimension is the number of edge factors. IDs are local to a generated model, and edge indices refer to the order of edges in the input.
+3. **Find immediate faces.** For each edge factor, replace it with either endpoint and leave every other slot fixed. Look up both resulting tuples in the ID table. Any cells that produce the same face tuple refer to the same cell ID. Repeating the rule on the faces yields lower-dimensional faces.
+
+For example, `(oa, b)` describes A moving along `oa` while B stays at `b`. Substituting the endpoints of `oa` gives `(o, b)` and `(a, b)`. Those are the two 0-cells to which the configuration edge attaches. A square has four immediate faces, obtained by choosing one of its two moving particles and fixing it at either endpoint.
+
+[model.mjs](y_graph_viewer/model.mjs) reads the face IDs to construct vertex adjacency, walks the Y model's single cycle, and places the vertices around a circle. It draws each configuration edge between its two recorded faces. Selecting a cell also draws its factors on a small picture of the original graph. The circle is a schematic layout of the generated incidence data. The browser does not store a prewritten sequence of configurations.
+
+The website currently generates and draws the model only for the built-in Y graph with two particles. The Python constructor records immediate face IDs for higher-dimensional cells of small inputs, but the web renderer displays only the Y cycle. Signed boundaries, homology, automatic subdivision, and unordered configurations are outside the current implementation.
+
+## Local API
+
+Both routes accept a JSON object with a list of string vertex IDs, a list of undirected endpoint pairs, and an optional particle count `n` (default 2).
+
+```json
+{"vertices":["o","a","b","c"],"edges":[["o","a"],["o","b"],["o","c"]],"n":2}
+```
+
+| Endpoint | Response |
+| --- | --- |
+| `POST /api/abrams/count` | Counts and matching terms by dimension, graph size, Euler characteristic, subdivision checks, and whether the model view is available |
+| `POST /api/abrams/model` | A `cells` array with each cell's `id`, `factors`, `dimension`, and immediate `faces` by ID. The route accepts the built-in Y graph with two particles. |
+
+Using the input above, the cell `(oa, b)` is encoded as
+
+```json
+{"id":18,"factors":[["e",0],["v","b"]],"dimension":1,"faces":[1,4]}
+```
+
+Here the first input edge is `["o","a"]`, and IDs 1 and 4 name the tuples `(o, b)` and `(a, b)`. The count route can return its result independently of building or drawing the cells.
+
+## Tests and SageMath examples
+
+From `y_graph_viewer/`, run
+
+```sh
+python3 -m unittest -v
+node --test
+```
+
+The Python tests compare the matching formula with direct enumeration on intervals, stars, cycles, and branching graphs. They also check subdivision warnings, the connected Y cycle, and the four immediate faces of a square. The JavaScript tests cover collision-free motion, the particle exchange, near-coincident coordinates, and marker display.
+
+With [SageMath installed](https://doc.sagemath.org/html/en/installation/), run these commands from the repository root.
+
+```sh
+sage -python sage_examples.py
+sage -python y_graph_viewer/y_graph.py
+```
+
+[sage_examples.py](sage_examples.py) constructs a filled square, a square outline, two squares glued along an edge, and the two-point discretization of an interval. It prints counts, Euler characteristics, Betti numbers, and integral homology for those examples. The graph exporter accepts `--show` for a SageMath-native drawing of the Y graph. To count cells of a SageMath `Graph`, run SageMath from `y_graph_viewer/` and use `from abrams import from_sage_graph` followed by `from_sage_graph(G, 2)`.
+
+## References
+
+- Aaron Abrams, *Configuration Spaces and Braid Groups of Graphs* (2000). [UC Berkeley dissertation record](https://math.berkeley.edu/publications/configuration-spaces-and-braid-groups-graphs)
+- Lucas Williams, *Configuration Spaces for the Working Undergraduate* (2020), especially §5. [Journal article](https://scholar.rose-hulman.edu/rhumj/vol21/iss1/8/)
+- Vitaliy Kurlin, *Braid Groups of Graphs and Motion Planning* (2012), especially §2.1 on the tripod. [Journal article](https://www.intlpress.com/site/pub/files/_fulltext/journals/hha/2012/0014/0001/HHA-2012-14-1-a008.pdf)
+- The viewer bundles Three.js 0.180.0, including OrbitControls. [Third-party MIT license](y_graph_viewer/vendor/THREE-LICENSE.txt)

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore two labeled particles moving continuously on a Y graph.">
+  <title>Y graph · Configuration Space Explorer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./"><span class="brand-symbol">Y</span> Configuration Space Explorer</a><span class="experiment">HONORS THESIS <span>/</span> EXPERIMENT 01</span></header>
+  <main>
+    <section class="intro"><a href="counts.html" class="model-tag">Abrams cell counts →</a><div class="model-tag"><span></span> Continuous graph <i>Γ = K₁,₃</i></div></section>
+    <div class="workspace">
+      <section class="viewport" aria-label="Interactive Y graph">
+        <div class="view-top"><span><span class="live-dot"></span> LIVE VIEW</span><button id="camera-reset" class="text-button">Reset camera ↗</button></div>
+        <div id="scene" role="img" aria-label="A Y-shaped graph with movable red particle A and blue particle B. Use the adjacent controls as an alternative to dragging."><div id="loading">Loading the Y graph…</div></div>
+        <div class="view-caption"><span>Drag a particle or click an arm to move it.</span><span class="rotate-hint">Drag empty space to tilt · Scroll to zoom</span></div>
+      </section>
+      <aside class="controls" aria-label="Particle controls">
+        <div class="panel-heading"><h2>The particles</h2><span>LABELED · 2</span></div>
+        <p class="help">Choose a particle, then choose where it goes.</p>
+        <div class="particle-tabs" role="group" aria-label="Select a particle"><button id="select-A" class="particle-tab selected" aria-pressed="true"><span class="particle-dot a">A</span><span>Particle A<small id="summary-A">Arm a · 0.820000</small></span><span class="selection-mark">↗</span></button><button id="select-B" class="particle-tab" aria-pressed="false"><span class="particle-dot b">B</span><span>Particle B<small id="summary-B">Arm b · 0.820000</small></span><span class="selection-mark">↗</span></button></div>
+        <div class="position-control"><div class="control-label"><label for="arm">Move to arm</label><span>VIA THE CENTER</span></div><select id="arm"><option value="e1">a — upper left</option><option value="e2">b — upper right</option><option value="e3">c — lower arm</option></select><div class="control-label position-label"><label for="position">Position on arm</label><output id="position-value" for="position">0.820</output></div><input id="position" type="range" min="0" max="1" step="0.001" value="0.82" aria-describedby="position-help"><div class="range-labels"><span>0 · center</span><span>1 · leaf</span></div><p id="position-help" class="fine-print">The coordinate t can vary continuously along an edge.</p></div>
+        <div id="status" class="status" role="status" aria-live="polite"><span class="status-dot"></span><span id="status-text">Ready. Both particles are free to move.</span></div>
+        <details class="precise-entry"><summary>Enter a precise coordinate</summary><form id="precise-form"><label for="exact-position">Coordinate t on the chosen arm</label><div><input id="exact-position" type="number" min="0" max="1" step="any" value="0.82" required><button type="submit">Move</button></div></form></details>
+        <div class="separation"><div><span>Graph distance <i>d<sub>Γ</sub>(A, B)</i></span><span><output id="separation-value" aria-label="Distance between particles">1.640000</output> &gt; 0</span></div><p>Dots stay full-size. Tiny separations are visually expanded; coordinates stay unchanged.</p></div>
+        <div class="demo"><p class="eyebrow">TRY THE THIRD ARM</p><h3>Watch them exchange.</h3><p>The spare branch lets A and B pass around each other without meeting.</p><button id="exchange" class="primary-button"><span>▶</span> Watch an exchange</button><div class="demo-actions"><button id="pause" class="secondary-button" disabled>Pause</button><button id="reset" class="secondary-button">Reset positions</button></div><p class="fine-print">The demonstration starts from the initial positions.</p></div>
+      </aside>
+    </div>
+    <section class="notes"><div><span class="note-number">01</span><div><h3>Edges are intervals.</h3><p>Particles move anywhere along an arm, including its interior.</p></div></div><div><span class="note-number">02</span><div><h3>The center is shared.</h3><p>Changing arms means traveling through the same central vertex.</p></div></div><div><span class="note-number">03</span><div><h3>Labels stay attached.</h3><p>A stays red and B stays blue, even after they exchange places.</p></div></div></section>
+    <footer><span>Γ: 4 vertices · 3 edges <span class="footer-divider">/</span> Labeled point particles: A, B</span><span>Full-size dots · Mathematical positions stay distinct.</span></footer>
+  </main>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "Y graph",
+  "description": "The continuous three-arm star K_1,3 with two labeled point particles.",
+  "provenance": "Reference snapshot matching y_graph.py; regenerate with SageMath for a runtime-verified export.",
+  "vertices": [
+    { "id": "o", "label": "o", "position": [0, 0, 0] },
+    { "id": "a", "label": "a", "position": [-0.8660254037844386, 0.5, 0] },
+    { "id": "b", "label": "b", "position": [0.8660254037844386, 0.5, 0] },
+    { "id": "c", "label": "c", "position": [0, -1, 0] }
+  ],
+  "edges": [
+    { "id": "e1", "source": "o", "target": "a", "label": "Arm a" },
+    { "id": "e2", "source": "o", "target": "b", "label": "Arm b" },
+    { "id": "e3", "source": "o", "target": "c", "label": "Arm c" }
+  ],
+  "particles": [
+    { "id": "A", "color": "#d85536", "edge": "e1", "t": 0.82 },
+    { "id": "B", "color": "#346fbd", "edge": "e2", "t": 0.82 }
+  ]
+}

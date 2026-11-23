@@ -1,0 +1,146 @@
+.count-main{max-width:1400px}.count-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:30px}.count-heading h1{font-size:43px}.back-link{font-size:12px;color:var(--muted)}.count-grid{display:grid;grid-template-columns:270px minmax(0,1fr);border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fcfcf8}.input-panel{padding:25px;border-right:1px solid var(--line)}.input-panel label{display:block;font-size:11px;margin:19px 0 8px}.input-panel input,.input-panel textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:4px;background:#fffefa;color:var(--ink);font:12px monospace}.input-panel textarea{resize:vertical;line-height:1.7}.input-panel .primary-button{margin-top:24px}.result-panel{padding:27px;min-width:0}.count-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:10px;margin:24px 0}.count-card{background:#f0f3e9;padding:17px 12px;border:1px solid #e0e5d8;border-radius:5px}.count-card strong{display:block;font-family:Georgia,serif;font-size:32px;font-weight:400;overflow-wrap:anywhere}.count-card span{font-size:10px;color:var(--muted)}.adequacy{padding:13px;border-left:3px solid #72906c;background:#f0f4e9;font-size:11px;line-height:1.7}.adequacy.warning{background:#fcf0e7;border-color:#c98549}.formula{margin:27px 0}.formula>div{font-family:Georgia,serif;font-size:23px;line-height:1.7}.formula p,.count-explanation p{font-size:12px;line-height:1.85;color:var(--muted)}.table-scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:11px;line-height:1.7}caption{text-align:left;font-weight:600;margin-bottom:15px}th,td{text-align:left;padding:12px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:500;color:var(--muted);font-size:10px}td:last-child{font-weight:600}td:nth-child(4){min-width:130px}.euler{font-size:12px;margin-top:24px}.euler span{font-family:monospace;margin-left:10px}.count-explanation{max-width:800px;padding-top:30px}.error{color:#b5442f!important}@media(max-width:800px){.count-grid{grid-template-columns:1fr}.input-panel{border-right:0;border-bottom:1px solid var(--line)}.result-panel{padding:22px}.count-heading{display:block}.count-heading .model-tag{margin-top:18px}.count-heading h1{font-size:36px}}
+
+#generate-model {
+  width: auto;
+  margin-top: 20px;
+}
+
+#model-status:empty {
+  display: none;
+}
+
+.model-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+.model-heading .secondary-button {
+  flex: none;
+  padding: 9px 12px;
+}
+
+.model-diagrams {
+  display: grid;
+  grid-template-columns: minmax(0, 460px) minmax(160px, 216px);
+  align-items: center;
+  gap: clamp(16px, 5vw, 64px);
+  margin: 12px auto 0;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.model-diagrams svg {
+  display: block;
+  width: 100%;
+}
+
+.particle-diagram {
+  text-align: center;
+}
+
+#selected-cell {
+  font: 13px monospace;
+  margin: 4px 0 0;
+}
+
+.cell-button {
+  cursor: pointer;
+}
+
+.cell-edge-target {
+  stroke: transparent;
+  stroke-width: 28;
+}
+
+.cell-edge {
+  stroke: #738577;
+  stroke-width: 2.5;
+}
+
+.cell-vertex-target {
+  fill: transparent;
+}
+
+.cell-vertex,
+.source-vertex {
+  fill: var(--green);
+}
+
+.cell-button:is(:hover, :focus-visible) .cell-edge,
+.cell-button[aria-pressed="true"] .cell-edge {
+  stroke: var(--green);
+  stroke-width: 5;
+}
+
+.cell-button:is(:hover, :focus-visible, .cell-face) .cell-vertex,
+.cell-button[aria-pressed="true"] .cell-vertex {
+  stroke: var(--green);
+  stroke-width: 3;
+  fill: var(--paper);
+}
+
+.cell-button:focus-visible {
+  outline: 2px solid var(--green);
+}
+
+.cell-label,
+.source-label,
+.particle-letter {
+  font: 14px monospace;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: var(--ink);
+}
+
+.source-arm {
+  stroke: #8a9a8b;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.source-arm.particle-0 {
+  stroke: var(--red);
+  stroke-width: 7;
+}
+
+.source-arm.particle-1 {
+  stroke: var(--blue);
+  stroke-width: 7;
+}
+
+.particle-dot-svg.particle-0 {
+  fill: var(--red);
+}
+
+.particle-dot-svg.particle-1 {
+  fill: var(--blue);
+}
+
+.particle-letter {
+  fill: white;
+  font: 600 11px sans-serif;
+}
+
+@media (max-width: 680px) {
+  .model-diagrams {
+    grid-template-columns: minmax(0, 460px);
+  }
+
+  #configuration-diagram,
+  .particle-diagram {
+    grid-area: 1 / 1;
+  }
+
+  .particle-diagram {
+    justify-self: center;
+    width: min(44%, 174px);
+    pointer-events: none;
+  }
+
+  #selected-cell {
+    font-size: 11px;
+  }
+}
