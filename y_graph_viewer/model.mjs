@@ -1,10 +1,10 @@
+import { drawingGeometry, layoutGraph } from './model-layout.mjs';
+import { closestPointOnCycle, configurationAt, pointAlong } from './model-motion.mjs';
+
+const particleNames = ['A', 'B'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const sourcePositions = {
-  o: [108, 80],
-  a: [45, 44],
-  b: [171, 44],
-  c: [108, 153],
-};
+const modelSize = { width: 440, height: 440, padding: 65 };
+const sourceSize = { width: 216, height: 180, padding: 26 };
 
 function svg(parent, tag, attributes, text) {
   const element = document.createElementNS(SVG_NS, tag);
@@ -20,14 +20,16 @@ function line(parent, [x1, y1], [x2, y2], className) {
   return svg(parent, 'line', { x1, y1, x2, y2, class: className });
 }
 
-function cellButton(parent, label, activate) {
+function cellButton(parent, cell, label, activate) {
   const button = svg(parent, 'g', {
     class: 'cell-button',
+    'data-cell-id': cell.id,
     tabindex: 0,
     role: 'button',
     'aria-label': label,
     'aria-pressed': false,
   });
+  svg(button, 'title', {}, label);
   button.addEventListener('click', activate);
   button.addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -38,107 +40,412 @@ function cellButton(parent, label, activate) {
   return button;
 }
 
-function cycleOrder(vertices, edges) {
-  const neighbors = new Map(vertices.map(({ id }) => [id, []]));
-  for (const { faces: [first, second] } of edges) {
-    neighbors.get(first).push(second);
-    neighbors.get(second).push(first);
-  }
-
-  // Follow the actual attachments around the Y model's single cycle.
-  const start = vertices[0].id;
-  const order = [];
-  let previous;
-  let current = start;
-  do {
-    order.push(current);
-    const next = neighbors.get(current).find(neighbor => neighbor !== previous);
-    previous = current;
-    current = next;
-  } while (current !== start);
-  return order;
-}
-
-function drawSource(diagram, sourceEdges, cell) {
+function drawSource(diagram, sourceEdges, { nodes, segments }, placements) {
   diagram.replaceChildren();
-  const movingParticle = cell.factors.findIndex(([kind]) => kind === 'e');
-  const movingEdge = cell.factors[movingParticle]?.[1];
-
-  sourceEdges.forEach(([start, end], index) => {
-    const style = index === movingEdge ? `source-arm particle-${movingParticle}` : 'source-arm';
-    line(diagram, sourcePositions[start], sourcePositions[end], style);
+  const moving = new Map();
+  placements.forEach(({ edge, t }, particle) => {
+    if (edge !== undefined && t === undefined) moving.set(edge, particle);
+  });
+  segments.forEach((edge, index) => {
+    const style = moving.has(index) ? `source-arm particle-${moving.get(index)}` : 'source-arm';
+    for (const [start, end] of edge) line(diagram, start, end, style);
   });
 
-  for (const [vertex, [cx, cy]] of Object.entries(sourcePositions)) {
-    const particle = cell.factors.findIndex(([kind, id]) => kind === 'v' && id === vertex);
-    svg(diagram, 'circle', {
-      cx, cy, r: particle === -1 ? 4 : 11,
-      class: particle === -1 ? 'source-vertex' : `particle-dot-svg particle-${particle}`,
-    });
-    if (particle !== -1) {
-      svg(diagram, 'text', { x: cx, y: cy, class: 'particle-letter' }, ['A', 'B'][particle]);
+  const fixed = new Set(placements.map(({ vertex }) => vertex));
+  for (const [vertex, { point: [cx, cy], hitRadius }] of nodes) {
+    const dot = svg(diagram, 'circle', { cx, cy, r: Math.min(4, hitRadius * 0.75), class: 'source-vertex' });
+    svg(dot, 'title', {}, vertex);
+    if (nodes.size <= 12 || fixed.has(vertex)) {
+      const label = vertex.length > 8 ? vertex.slice(0, 7) + '…' : vertex;
+      svg(diagram, 'text', { x: cx, y: cy + 17, class: 'source-label' }, label);
     }
-    const [x, y] = vertex === 'o' ? [cx + 19, cy + 7] : [cx, cy + 22];
-    svg(diagram, 'text', { x, y, class: 'source-label' }, vertex);
   }
+
+  placements.forEach(({ vertex, edge, t }, particle) => {
+    if (vertex === undefined && t === undefined) return;
+    let point = nodes.get(vertex)?.point;
+    if (edge !== undefined) {
+      const [start, end] = sourceEdges[edge];
+      point = pointAlong(nodes.get(start).point, nodes.get(end).point, t);
+    }
+    const [cx, cy] = point;
+    svg(diagram, 'circle', { cx, cy, r: 11, class: `particle-dot-svg particle-${particle}` });
+    svg(diagram, 'text', { x: cx, y: cy, class: 'particle-letter' }, particleNames[particle]);
+  });
 }
 
-export function drawModel(sourceEdges, cells) {
+function drawSquare(diagram, square, byId, label, select) {
+  diagram.replaceChildren();
+  const buttons = new Map();
+  if (!square) return buttons;
+
+  const leftBottom = [53, 117];
+  const rightBottom = [163, 117];
+  const leftTop = [53, 7];
+  const rightTop = [163, 7];
+  svg(diagram, 'rect', { x: 53, y: 7, width: 110, height: 110, class: 'square-fill' });
+
+  // Each pair of faces fixes one moving particle at its start or end.
+  // The first particle varies horizontally and the second varies vertically.
+  const sides = [
+    [leftBottom, leftTop], [rightBottom, rightTop],
+    [leftBottom, rightBottom], [leftTop, rightTop],
+  ];
+  square.faces.forEach((id, index) => {
+    const edge = byId.get(id);
+    const button = cellButton(diagram, edge, label(edge), () => select(edge));
+    line(button, ...sides[index], 'cell-edge-target');
+    line(button, ...sides[index], 'cell-edge');
+    buttons.set(id, button);
+  });
+  for (const [cx, cy] of [leftBottom, rightBottom, leftTop, rightTop]) {
+    svg(diagram, 'circle', { cx, cy, r: 3, class: 'cell-vertex' });
+  }
+  return buttons;
+}
+
+export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cells) {
   const diagram = document.getElementById('configuration-diagram');
   const source = document.getElementById('source-diagram');
   const description = document.getElementById('selected-cell');
+  const squarePicker = document.getElementById('square-picker');
+  const squareDiagram = document.getElementById('square-diagram');
+  const attachedSquares = document.getElementById('attached-squares');
+  const squareLinks = document.getElementById('attached-square-links');
   diagram.replaceChildren();
+  squareDiagram.replaceChildren();
+  squareLinks.replaceChildren();
 
   const vertices = cells.filter(cell => cell.dimension === 0);
   const edges = cells.filter(cell => cell.dimension === 1);
-  const order = cycleOrder(vertices, edges);
-  const angles = new Map(order.map((id, index) => [id, 2 * Math.PI * index / order.length]));
-  const point = (id, radius) => {
-    const angle = angles.get(id);
-    return [220 + radius * Math.sin(angle), 220 - radius * Math.cos(angle)];
-  };
+  const squares = cells.filter(cell => cell.dimension === 2);
+  const byId = new Map(cells.map(cell => [cell.id, cell]));
+  const endpoints = edges.map(cell => cell.faces);
+  const { positions, cycle } = layoutGraph(vertices.map(cell => cell.id), endpoints, modelSize);
+  const { nodes, segments: overviewSegments } = drawingGeometry(positions, endpoints);
+  const sourcePositions = layoutGraph(sourceVertices, sourceEdges, sourceSize).positions;
+  const sourceGeometry = drawingGeometry(sourcePositions, sourceEdges);
+  const canDrag = Boolean(cycle && squares.length === 0);
+  const layout = document.getElementById('model-diagrams');
+  layout.classList.toggle('cycle-model', canDrag);
+  layout.classList.toggle('empty-model', vertices.length === 0);
+  document.getElementById('model-empty').hidden = vertices.length > 0;
+  document.getElementById('model-modes').hidden = !canDrag;
+  document.getElementById('square-inspector').hidden = squares.length === 0;
+  squareDiagram.classList.add('no-square-selected');
+  attachedSquares.hidden = true;
 
-  const buttons = new Map();
+  const squareCofaces = new Map(edges.map(cell => [cell.id, []]));
+  for (const square of squares) {
+    for (const face of square.faces) squareCofaces.get(face).push(square);
+  }
+
+  const vertexName = id => /[–,()"]/.test(id) ? JSON.stringify(id) : id;
+  const edgeName = id => sourceEdges[id].map(vertexName).join('–');
+  const tuple = cell => '(' + cell.factors.map(([kind, value]) =>
+    kind === 'v' ? vertexName(value) : edgeName(value)
+  ).join(', ') + ')';
+  const label = cell => `${cell.dimension}-cell ${tuple(cell)}`;
+  squarePicker.replaceChildren(new Option('Choose a square', '', true, true));
+  squarePicker.options[0].disabled = true;
+  for (const square of squares) squarePicker.add(new Option(tuple(square), square.id));
+  squarePicker.onchange = () => select(byId.get(Number(squarePicker.value)));
+
+  const cellLayer = svg(diagram, 'g', {});
+  const overviewButtons = new Map();
+  let localButtons = new Map();
   let selected;
+  let activeSquare;
+  let spatial;
+  let in3D = false;
+  let closed = false;
 
-  function select(cell) {
-    if (selected) {
-      buttons.get(selected.id).setAttribute('aria-pressed', 'false');
-      for (const id of selected.faces) buttons.get(id).classList.remove('cell-face');
-    }
-    buttons.get(cell.id).setAttribute('aria-pressed', 'true');
-    for (const id of cell.faces) buttons.get(id).classList.add('cell-face');
-    selected = cell;
-
-    drawSource(source, sourceEdges, cell);
-    description.textContent = cell.factors.map(([kind, value], particle) => {
-      const placement = kind === 'v' ? `at ${value}` : `on ${sourceEdges[value].join('–')}`;
-      return `${['A', 'B'][particle]} ${placement}`;
+  function showSource(placements) {
+    drawSource(source, sourceEdges, sourceGeometry, placements);
+    description.textContent = placements.map(({ vertex, edge }, particle) => {
+      const placement = vertex === undefined ? `on ${edgeName(edge)}` : `at ${vertexName(vertex)}`;
+      return `${particleNames[particle]} ${placement}`;
     }).join(' · ');
   }
 
-  // Draw each cell once. An edge's face IDs give the two dots it joins.
-  const tuple = cell => '(' + cell.factors.map(([kind, value]) =>
-    kind === 'v' ? value : sourceEdges[value].join('–')
-  ).join(', ') + ')';
-
-  for (const cell of edges) {
-    const button = cellButton(diagram, `1-cell ${tuple(cell)}`, () => select(cell));
-    const [start, end] = cell.faces.map(id => point(id, 155));
-    line(button, start, end, 'cell-edge-target');
-    line(button, start, end, 'cell-edge');
-    buttons.set(cell.id, button);
+  function showInspection() {
+    showSource(selected.factors.map(([kind, value]) =>
+      kind === 'v' ? { vertex: value } : { edge: value }));
   }
+
+  function highlightFaces(cell, highlighted) {
+    for (const id of cell?.faces ?? []) {
+      overviewButtons.get(id).classList.toggle('cell-face', highlighted);
+    }
+  }
+
+  function select(cell) {
+    if (drag?.active) return;
+    overviewButtons.get(selected?.id)?.setAttribute('aria-pressed', false);
+    highlightFaces(selected, false);
+    highlightFaces(activeSquare, false);
+    selected = cell;
+    overviewButtons.get(cell.id)?.setAttribute('aria-pressed', true);
+
+    // Keep a square open while the user inspects one of its own edges.
+    const square = cell.dimension === 2 ? cell : activeSquare?.faces.includes(cell.id) ? activeSquare : undefined;
+    if (square !== activeSquare) {
+      activeSquare = square;
+      squarePicker.value = square?.id ?? '';
+      squareDiagram.classList.toggle('no-square-selected', !square);
+      localButtons = drawSquare(squareDiagram, square, byId, label, select);
+    }
+    for (const [id, button] of localButtons) button.setAttribute('aria-pressed', id === cell.id);
+    highlightFaces(selected, true);
+    highlightFaces(activeSquare, true);
+
+    const cofaces = squareCofaces.get(cell.id) ?? [];
+    attachedSquares.hidden = cofaces.length === 0;
+    squareLinks.replaceChildren();
+    for (const coface of cofaces) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary-button';
+      button.textContent = tuple(coface);
+      button.addEventListener('click', () => {
+        select(coface);
+        squarePicker.focus();
+      });
+      squareLinks.append(button);
+    }
+
+    spatial?.highlight(selected, activeSquare);
+    drag?.startFrom(cell);
+    showInspection();
+  }
+
+  // The endpoints are recorded faces. Drawing coordinates do not add attachments.
+  edges.forEach((cell, index) => {
+    const button = cellButton(cellLayer, cell, label(cell), () => select(cell));
+    for (const [start, end] of overviewSegments[index]) {
+      line(button, start, end, 'cell-edge-target');
+      line(button, start, end, 'cell-edge');
+    }
+    overviewButtons.set(cell.id, button);
+  });
 
   for (const cell of vertices) {
-    const button = cellButton(diagram, `0-cell ${tuple(cell)}`, () => select(cell));
-    const [cx, cy] = point(cell.id, 155);
-    const [x, y] = point(cell.id, 187);
-    svg(button, 'circle', { cx, cy, r: 12, class: 'cell-vertex-target' });
-    svg(button, 'circle', { cx, cy, r: 5, class: 'cell-vertex' });
-    svg(button, 'text', { x, y, class: 'cell-label' }, tuple(cell));
-    buttons.set(cell.id, button);
+    const { point: [cx, cy], hitRadius } = nodes.get(cell.id);
+    const outline = Math.min(10, hitRadius);
+    const button = cellButton(cellLayer, cell, label(cell), () => select(cell));
+    button.classList.add('vertex-button');
+    svg(button, 'circle', { cx, cy, r: hitRadius, class: 'cell-vertex-target' });
+    svg(button, 'rect', {
+      x: cx - outline, y: cy - outline, width: 2 * outline, height: 2 * outline,
+      rx: outline / 2, class: 'cell-outline',
+    });
+    svg(button, 'circle', { cx, cy, r: Math.min(5, hitRadius * 0.75), class: 'cell-vertex' });
+
+    const x = cycle ? 220 + (cx - 220) * 193 / 155 : cx;
+    const y = cycle ? 220 + (cy - 220) * 201 / 155 : cy + 17;
+    const style = vertices.length > 16 ? 'cell-label selected-only' : 'cell-label';
+    // The label sits outside the focusable group, whose bounds cover the dot.
+    const text = svg(cellLayer, 'text', { x, y, class: style, 'aria-hidden': true }, tuple(cell));
+    text.addEventListener('click', () => select(cell));
+    overviewButtons.set(cell.id, button);
   }
 
-  select(vertices[0]);
+  const inspectButton = document.getElementById('inspect-model');
+  const dragButton = document.getElementById('drag-model');
+  // A previous generated model may have installed diagram-wide drag handlers.
+  inspectButton.onclick = dragButton.onclick = null;
+  diagram.onpointerdown = diagram.onpointermove = diagram.onpointerup = null;
+  diagram.onpointercancel = diagram.onlostpointercapture = null;
+  diagram.classList.remove('dragging', 'drag-mode');
+  description.setAttribute('aria-live', 'polite');
+
+  const drag = canDrag ? enableCycleDrag() : undefined;
+  if (vertices.length > 0) select(vertices[0]);
+  else showSource([]);
+
+  const flatButton = document.getElementById('view-flat');
+  const spatialButton = document.getElementById('view-spatial');
+  const viewport = document.getElementById('spatial-viewport');
+  const scene = document.getElementById('spatial-scene');
+  const cameraError = document.getElementById('camera-error');
+  document.getElementById('model-dimension').hidden = vertices.length === 0;
+  cameraError.hidden = true;
+
+  function setView(enabled) {
+    if (drag?.active) inspectButton.click();
+    in3D = enabled;
+    viewport.hidden = !enabled;
+    flatButton.setAttribute('aria-pressed', !enabled);
+    spatialButton.setAttribute('aria-pressed', enabled);
+    layout.classList.toggle('spatial-model', enabled);
+    layout.classList.toggle('cycle-model', canDrag && !enabled);
+    document.getElementById('model-modes').hidden = !canDrag || enabled;
+  }
+  setView(false);
+  flatButton.onclick = () => setView(false);
+  spatialButton.onclick = async () => {
+    setView(true);
+    cameraError.hidden = true;
+    try {
+      const { createModel3D } = await import('./model-3d.mjs');
+      if (closed || !in3D) return;
+      if (!spatial) {
+        const canvas = document.createElement('canvas');
+        canvas.tabIndex = 0;
+        canvas.setAttribute('aria-label', '3D model. Arrow keys rotate, plus and minus zoom, Home resets the view.');
+        canvas.setAttribute('aria-describedby', 'camera-help');
+        scene.replaceChildren(canvas);
+        spatial = createModel3D(canvas, vertices, edges, { nodes, frame: modelSize, cycle }, select);
+      }
+      spatial.reset();
+      spatial.highlight(selected, activeSquare);
+      scene.firstChild.focus({ preventScroll: true });
+    } catch (error) {
+      if (closed || !in3D) return;
+      console.error(error);
+      setView(false);
+      cameraError.textContent = 'The 3D view could not start. Check that WebGL is enabled in your browser.';
+      cameraError.hidden = false;
+    }
+  };
+  document.getElementById('zoom-in').onclick = () => spatial?.zoom(1.25);
+  document.getElementById('zoom-out').onclick = () => spatial?.zoom(0.8);
+  document.getElementById('reset-camera').onclick = () => spatial?.reset();
+
+  return () => {
+    closed = true;
+    spatial?.dispose();
+    scene.replaceChildren();
+  };
+
+  function enableCycleDrag() {
+    const byEndpoints = new Map(edges.map(cell => [cell.faces.slice().sort().join(','), cell]));
+    const segments = cycle.map((id, index) => {
+      const next = cycle[(index + 1) % cycle.length];
+      return {
+        cell: byEndpoints.get([id, next].sort().join(',')),
+        from: byId.get(id),
+        to: byId.get(next),
+        start: positions.get(id),
+        end: positions.get(next),
+      };
+    });
+    return bindCycleDrag({
+      diagram, cellLayer, buttons: overviewButtons, segments, sourceEdges,
+      description, inspectButton, dragButton, showSource, showInspection,
+    });
+  }
+}
+
+function bindCycleDrag({
+  diagram, cellLayer, buttons, segments, sourceEdges,
+  description, inspectButton, dragButton, showSource, showInspection,
+}) {
+  let location;
+  let dragMode = false;
+  let dragPointer = null;
+  const marker = svg(diagram, 'circle', {
+    class: 'configuration-marker',
+    r: 13,
+    role: 'slider',
+    'aria-label': 'Configuration marker',
+    'aria-orientation': 'horizontal',
+    'aria-valuemin': 0,
+    'aria-valuemax': segments.length,
+    tabindex: 0,
+  });
+
+  function moveMarker(next) {
+    location = next;
+    const { index, t } = location;
+    const segment = segments[index];
+    const [x, y] = pointAlong(segment.start, segment.end, t);
+    marker.setAttribute('cx', x);
+    marker.setAttribute('cy', y);
+    marker.setAttribute('aria-valuenow', index + t);
+    const positions = configurationAt(segment, sourceEdges, t);
+    showSource(positions);
+    const moving = positions.findIndex(position => position.edge !== undefined);
+    const detail = moving === -1 ? '' : `, ${Math.round(positions[moving].t * 100)} percent along the edge`;
+    marker.setAttribute('aria-valuetext', description.textContent + detail);
+  }
+
+  function stopDragging(event) {
+    if (event.pointerId !== dragPointer) return;
+    dragPointer = null;
+    diagram.classList.remove('dragging');
+  }
+
+  function setMode(enabled) {
+    dragMode = enabled;
+    inspectButton.setAttribute('aria-pressed', !enabled);
+    dragButton.setAttribute('aria-pressed', enabled);
+    diagram.classList.toggle('drag-mode', enabled);
+    // Hidden from assistive technology in Drag mode, but still pointer targets.
+    cellLayer.setAttribute('aria-hidden', enabled);
+    for (const button of buttons.values()) button.setAttribute('tabindex', enabled ? -1 : 0);
+    description.setAttribute('aria-live', enabled ? 'off' : 'polite');
+
+    if (enabled) {
+      moveMarker(location);
+    } else {
+      if (dragPointer !== null && diagram.hasPointerCapture(dragPointer)) {
+        diagram.releasePointerCapture(dragPointer);
+      }
+      dragPointer = null;
+      diagram.classList.remove('dragging');
+      showInspection();
+    }
+  }
+
+  function followPointer(event) {
+    const screenToDiagram = diagram.getScreenCTM().inverse();
+    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(screenToDiagram);
+    moveMarker(closestPointOnCycle([x, y], segments));
+  }
+
+  // These handlers belong to the current model and are replaced on regeneration.
+  inspectButton.onclick = () => setMode(false);
+  dragButton.onclick = () => setMode(true);
+  diagram.onpointerdown = event => {
+    if (!dragMode || dragPointer !== null || event.button !== 0) return;
+    if (!event.target.closest('.cell-button, .cell-label, .configuration-marker')) return;
+    dragPointer = event.pointerId;
+    diagram.setPointerCapture(dragPointer);
+    diagram.classList.add('dragging');
+    marker.focus({ preventScroll: true });
+    if (event.target !== marker) followPointer(event);
+  };
+  diagram.onpointermove = event => {
+    if (event.pointerId === dragPointer) followPointer(event);
+  };
+  diagram.onpointerup = stopDragging;
+  diagram.onpointercancel = stopDragging;
+  diagram.onlostpointercapture = stopDragging;
+
+  marker.addEventListener('keydown', event => {
+    const steps = { ArrowLeft: -0.1, ArrowDown: -0.1, ArrowRight: 0.1, ArrowUp: 0.1 };
+    let position = location.index + location.t;
+    if (event.key === 'Home') position = 0;
+    else if (event.key === 'End') position = segments.length;
+    else if (event.key in steps) position = Math.round(10 * (position + steps[event.key])) / 10;
+    else return;
+    event.preventDefault();
+    position = Math.min(segments.length, Math.max(0, position));
+    const index = Math.min(segments.length - 1, Math.floor(position));
+    moveMarker({ index, t: position - index });
+  });
+
+  inspectButton.setAttribute('aria-pressed', true);
+  dragButton.setAttribute('aria-pressed', false);
+
+  return {
+    get active() { return dragMode; },
+    startFrom(cell) {
+      // Start at the inspected vertex, or halfway along the inspected edge.
+      location = cell.dimension === 0
+        ? { index: segments.findIndex(segment => segment.from.id === cell.id), t: 0 }
+        : { index: segments.findIndex(segment => segment.cell.id === cell.id), t: 0.5 };
+    },
+  };
 }

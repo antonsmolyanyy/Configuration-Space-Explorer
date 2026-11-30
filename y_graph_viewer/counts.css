@@ -22,14 +22,37 @@
   padding: 9px 12px;
 }
 
+.model-mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.model-mode-switch[hidden] {
+  display: none;
+}
+
+.model-mode-switch .secondary-button {
+  flex: none;
+  min-width: 68px;
+  padding: 8px 12px;
+}
+
+.model-mode-switch .secondary-button[aria-pressed="true"] {
+  background: var(--green);
+  border-color: var(--green);
+  color: white;
+}
+
 .model-diagrams {
+  --inspect-accent: #2864db;
   display: grid;
   grid-template-columns: minmax(0, 460px) minmax(160px, 216px);
   align-items: center;
-  gap: clamp(16px, 5vw, 64px);
+  --diagram-gap: clamp(16px, 5vw, 64px);
+  gap: 8px var(--diagram-gap);
   margin: 12px auto 0;
-  width: fit-content;
-  max-width: 100%;
+  width: min(100%, calc(676px + var(--diagram-gap)));
 }
 
 .model-diagrams svg {
@@ -37,8 +60,36 @@
   width: 100%;
 }
 
+#configuration-diagram,
+#spatial-scene {
+  grid-area: 1 / 1;
+}
+
+.model-sidebar {
+  grid-area: 1 / 2;
+}
+
+.model-diagrams.empty-model {
+  width: min(100%, 216px);
+  grid-template-columns: minmax(0, 216px);
+}
+
+.empty-model .model-sidebar {
+  grid-area: 1 / 1;
+}
+
+.empty-model #configuration-diagram,
+.model-diagrams .no-square-selected {
+  display: none;
+}
+
+.model-diagrams:has(.square-inspector:not([hidden])) {
+  align-items: start;
+}
+
 .particle-diagram {
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 #selected-cell {
@@ -55,6 +106,10 @@
   stroke-width: 28;
 }
 
+.model-diagrams:not(.cycle-model) #configuration-diagram .cell-edge-target {
+  stroke-width: 12;
+}
+
 .cell-edge {
   stroke: #738577;
   stroke-width: 2.5;
@@ -69,21 +124,136 @@
   fill: var(--green);
 }
 
-.cell-button:is(:hover, :focus-visible) .cell-edge,
-.cell-button[aria-pressed="true"] .cell-edge {
-  stroke: var(--green);
+.cell-button.cell-face .cell-edge {
+  stroke: var(--inspect-accent);
+  stroke-width: 3.5;
+}
+
+#configuration-diagram:not(.drag-mode) .cell-button:is(:focus-visible, [aria-pressed="true"]) .cell-edge,
+#square-diagram .cell-button:is(:focus-visible, [aria-pressed="true"]) .cell-edge {
+  stroke: var(--inspect-accent);
   stroke-width: 5;
 }
 
-.cell-button:is(:hover, :focus-visible, .cell-face) .cell-vertex,
-.cell-button[aria-pressed="true"] .cell-vertex {
+#configuration-diagram:not(.drag-mode) .cell-button:focus-visible:not([aria-pressed="true"]) .cell-edge {
+  stroke-width: 3.5;
+}
+
+#configuration-diagram:not(.drag-mode) .cell-button:is(:hover, :focus-visible, .cell-face, [aria-pressed="true"]) .cell-vertex {
   stroke: var(--green);
   stroke-width: 3;
   fill: var(--paper);
 }
 
-.cell-button:focus-visible {
+.cell-button:focus {
+  outline: none;
+}
+
+.cell-outline {
+  visibility: hidden;
+  fill: none;
+  stroke: var(--inspect-accent);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+#configuration-diagram:not(.drag-mode) .cell-button:is([aria-pressed="true"], :focus-visible) .cell-outline {
+  visibility: visible;
+}
+
+#configuration-diagram:not(.drag-mode) .vertex-button[aria-pressed="true"] + .cell-label {
+  fill: var(--inspect-accent);
+}
+
+.cell-label {
+  cursor: pointer;
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3;
+}
+
+.cell-label.selected-only {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.vertex-button:is(:focus-visible, [aria-pressed="true"]) + .cell-label.selected-only {
+  visibility: visible;
+}
+
+.square-inspector {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.square-inspector label,
+#attached-squares p {
+  display: block;
+  font-size: 12px;
+  margin: 0 0 7px;
+}
+
+.square-inspector select {
+  width: 100%;
+}
+
+#square-diagram {
+  margin: 10px 0;
+}
+
+.square-fill {
+  fill: #e8efff;
+}
+
+#square-diagram .cell-vertex {
+  pointer-events: none;
+}
+
+#attached-squares {
+  margin-top: 10px;
+}
+
+#attached-square-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+#attached-square-links .secondary-button {
+  flex: 0 1 auto;
+  padding: 6px 8px;
+  font: 12px monospace;
+  overflow-wrap: anywhere;
+}
+
+.configuration-marker {
+  display: none;
+  fill: #7c3aed;
+  stroke: var(--paper);
+  stroke-width: 3;
+}
+
+.drag-mode {
+  touch-action: none;
+  user-select: none;
+}
+
+.drag-mode .configuration-marker {
+  display: inline;
+}
+
+.drag-mode :is(.cell-button, .cell-label, .configuration-marker) {
+  cursor: grab;
+}
+
+.dragging :is(.cell-button, .cell-label, .configuration-marker) {
+  cursor: grabbing;
+}
+
+.configuration-marker:focus-visible {
   outline: 2px solid var(--green);
+  outline-offset: 2px;
 }
 
 .cell-label,
@@ -127,15 +297,21 @@
 @media (max-width: 680px) {
   .model-diagrams {
     grid-template-columns: minmax(0, 460px);
+    width: min(100%, 460px);
   }
 
-  #configuration-diagram,
-  .particle-diagram {
-    grid-area: 1 / 1;
-  }
-
-  .particle-diagram {
+  .model-sidebar {
+    grid-area: 2 / 1;
     justify-self: center;
+    width: min(100%, 216px);
+  }
+
+  .spatial-model .model-sidebar {
+    grid-area: 3 / 1;
+  }
+
+  .cycle-model .model-sidebar {
+    grid-area: 1 / 1;
     width: min(44%, 174px);
     pointer-events: none;
   }
@@ -144,3 +320,10 @@
     font-size: 11px;
   }
 }
+
+.model-diagrams.spatial-model #configuration-diagram { display: none; }
+#spatial-viewport:not([hidden]) { display: contents; }
+#spatial-controls { grid-area: 2 / 1; text-align: center; }
+#spatial-scene canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; touch-action: none; cursor: grab; }
+#spatial-scene canvas:active { cursor: grabbing; }
+#spatial-scene canvas:focus-visible { outline: 2px solid var(--green); }

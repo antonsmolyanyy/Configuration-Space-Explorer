@@ -15,6 +15,7 @@ const cellName=k=>['Vertices','Edges','Squares','Cubes'][k]||`${k}-cells`;
 function text(parent,tag,value){const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;}
 let sequence=0;
 let modelInput;
+let closeModel;
 
 function resetModelButton() {
   modelInput = undefined;
@@ -45,10 +46,10 @@ async function calculate(){
   $('euler').textContent=data.rows.map((r,i)=>`${i?(i%2?' − ':' + '):''}${r.count}`).join('')+` = ${data.euler_characteristic}`;
   $('count-status').textContent=`Exact counts for ${data.particles} labeled particles. Dimensions 0 through ${data.particles}.`;$('results').hidden=false;
   if (data.model_available) {
-    modelInput = body;
+    modelInput = { body, name, subdivision: sub };
     $('generate-model').hidden = false;
   } else {
-    $('model-status').textContent = 'Configuration model coming soon.';
+    $('model-status').textContent = data.model_unavailable_reason;
   }
  }catch(error){if(request===sequence){$('count-status').textContent=error.message;$('count-status').classList.add('error');}}
  finally{if(request===sequence)button.disabled=false;}
@@ -70,12 +71,17 @@ $('generate-model').addEventListener('click', async () => {
     const response = await fetch('./api/abrams/model', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
+      body: JSON.stringify(input.body),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Model generation failed.');
     if (modelInput !== input) return;
-    drawModel(input.edges, data.cells);
+    closeModel = drawModel(input.body, data.cells);
+    $('model-title').textContent = `Abrams model ${$('result-title').textContent}`;
+    $('source-title').textContent = input.name;
+    $('model-adequacy').hidden = input.subdivision.passed;
+    $('model-adequacy').textContent = input.subdivision.passed ? ''
+      : `Subdivision checks failed. ${input.subdivision.issues.join(' ')}`;
     $('count-view').hidden = true;
     $('model-view').hidden = false;
     $('model-title').focus();
@@ -91,6 +97,8 @@ $('generate-model').addEventListener('click', async () => {
 });
 
 $('back-to-counts').addEventListener('click', () => {
+  closeModel?.();
+  closeModel = undefined;
   $('model-view').hidden = true;
   $('count-view').hidden = false;
   $('generate-model').focus();

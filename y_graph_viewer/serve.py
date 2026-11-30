@@ -5,17 +5,17 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import webbrowser
-from abrams import build_model, count_cells, validate
+from abrams import build_model, count_cells
+
+MAX_VIEWER_CELLS = 1000
 
 
-def has_model_view(vertices, edges, n):
-    return (
-        n == 2
-        and set(vertices) == {'o', 'a', 'b', 'c'}
-        and {frozenset(edge) for edge in edges} == {
-            frozenset(('o', leaf)) for leaf in 'abc'
-        }
-    )
+def model_unavailable_reason(count):
+    if count['particles'] > 2:
+        return 'The model viewer supports one or two labeled particles.'
+    if sum(int(row['count']) for row in count['rows']) > MAX_VIEWER_CELLS:
+        return f'The model viewer supports up to {MAX_VIEWER_CELLS:,} cells.'
+    return None
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -31,13 +31,16 @@ class Handler(SimpleHTTPRequestHandler):
             if not isinstance(data, dict):
                 raise ValueError('Expected a graph object.')
             vertices, edges, n = data.get('vertices'), data.get('edges'), data.get('n', 2)
+            count = count_cells(vertices, edges, n)
+            reason = model_unavailable_reason(count)
             if self.path == '/api/abrams/count':
-                result = count_cells(vertices, edges, n)
-                result['model_available'] = has_model_view(vertices, edges, n)
+                result = count
+                result['model_available'] = reason is None
+                if reason is not None:
+                    result['model_unavailable_reason'] = reason
             else:
-                validate(vertices, edges, n)
-                if not has_model_view(vertices, edges, n):
-                    raise ValueError('Configuration model coming soon.')
+                if reason is not None:
+                    raise ValueError(reason)
                 result = {'cells': build_model(vertices, edges, n)}
             status = 200
         except (ValueError, TypeError, UnicodeError) as error:

@@ -16,7 +16,7 @@ Open [the local viewer](http://127.0.0.1:8765/) if the browser does not open aut
 
 1. In the **Particle viewer**, select A or B, then drag the particle, click an arm, or use the arm and position controls. **Watch an exchange** moves A to the spare arm, B to A's original arm, and A to B's original arm.
 2. Open **Abrams cell counts**. The default Y graph with two labeled particles gives 12 vertices, 12 edges, and 0 squares. Choose another preset or enter vertex IDs and one edge endpoint pair per line to count cells for a different graph. List isolated vertices explicitly.
-3. Click **Generate configuration model** below the Y graph counts. Select a dot to see the two particle positions. Select a segment to highlight its endpoint configurations and the arm on which one particle moves. **Back to counts** returns to the calculation.
+3. Click **Generate configuration model**. Select a dot or segment to see its particle configuration and highlight its boundary. For models with square cells, pick a square to see its four edges in the main diagram. Select an edge to see which squares attach to it. For a single cycle, **Drag** moves the marker around the loop with the pointer or arrow keys. **Back to counts** returns to the calculation.
 
 ## The graph and the two configuration spaces
 
@@ -66,9 +66,15 @@ For the built-in Y graph, `m₀ = 1`, `m₁ = 3`, and `m₂ = 0`. There are `4 �
 
 For example, `(oa, b)` describes A moving along `oa` while B stays at `b`. Substituting the endpoints of `oa` gives `(o, b)` and `(a, b)`. Those are the two 0-cells to which the configuration edge attaches. A square has four immediate faces, obtained by choosing one of its two moving particles and fixing it at either endpoint.
 
-[model.mjs](y_graph_viewer/model.mjs) reads the face IDs to construct vertex adjacency, walks the Y model's single cycle, and places the vertices around a circle. It draws each configuration edge between its two recorded faces. Selecting a cell also draws its factors on a small picture of the original graph. The circle is a schematic layout of the generated incidence data. The browser does not store a prewritten sequence of configurations.
+[model.mjs](y_graph_viewer/model.mjs) draws each configuration edge between its two recorded faces. The layout places cycles around a circle and separates disconnected components. A junction dot marks a configuration vertex. An edge that passes near an unrelated vertex leaves a gap to show that it continues past the vertex.
 
-The website currently generates and draws the model only for the built-in Y graph with two particles. The Python constructor records immediate face IDs for higher-dimensional cells of small inputs, but the web renderer displays only the Y cycle. Signed boundaries, homology, automatic subdivision, and unordered configurations are outside the current implementation.
+Choose **3D** in a generated model to rotate the vertex-and-edge diagram. It opens at the same angle and scale as the 2D drawing, with depth assigned to the vertices for rotation. Drag across the canvas to turn it, or around the rim to roll it. Scroll or use the zoom buttons to change scale. Click a vertex or edge to inspect its configuration. Selecting a square also shows its filled face in the 3D view. **Reset view** restores the front view.
+
+A selected square is drawn separately, and its four boundary edges are highlighted in the main diagram by ID. An edge's list of attached squares comes from reversing the recorded face references. The input graph preview shows the factors of the selected configuration cell.
+
+For a single cycle, [model-motion.mjs](y_graph_viewer/model-motion.mjs) projects a drag onto the nearest configuration edge. The edge's two face tuples identify the coordinate that changes. That particle moves by the same fraction along the corresponding input edge while any other particle stays fixed. Adjacent configuration edges give the same particle placement at their common vertex.
+
+The browser generates models with one or two labeled particles and up to 1,000 total cells. The Python constructor also records immediate face IDs in higher dimensions.
 
 ## Local API
 
@@ -80,8 +86,8 @@ Both routes accept a JSON object with a list of string vertex IDs, a list of und
 
 | Endpoint | Response |
 | --- | --- |
-| `POST /api/abrams/count` | Counts and matching terms by dimension, graph size, Euler characteristic, subdivision checks, and whether the model view is available |
-| `POST /api/abrams/model` | A `cells` array with each cell's `id`, `factors`, `dimension`, and immediate `faces` by ID. The route accepts the built-in Y graph with two particles. |
+| `POST /api/abrams/count` | Counts and matching terms by dimension, graph size, Euler characteristic, subdivision checks, `model_available`, and `model_unavailable_reason` when the model exceeds the viewer's limits |
+| `POST /api/abrams/model` | A `cells` array with each cell's `id`, `factors`, `dimension`, and immediate `faces` by ID for graphs within the viewer's limits |
 
 Using the input above, the cell `(oa, b)` is encoded as
 
@@ -100,7 +106,7 @@ python3 -m unittest -v
 node --test
 ```
 
-The Python tests compare the matching formula with direct enumeration on intervals, stars, cycles, and branching graphs. They also check subdivision warnings, the connected Y cycle, and the four immediate faces of a square. The JavaScript tests cover collision-free motion, the particle exchange, near-coincident coordinates, and marker display.
+The Python tests compare the matching formula with direct enumeration and check the model endpoint on the presets, a custom nonplanar graph, and inputs beyond the viewer's limits. The JavaScript tests cover component layout, cycle order, collision-free particle motion, marker display, and interpolation along configuration edges.
 
 With [SageMath installed](https://doc.sagemath.org/html/en/installation/), run these commands from the repository root.
 
