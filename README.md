@@ -1,10 +1,34 @@
 # Configuration Space Explorer
 
-An undergraduate mathematics honors thesis project about how labeled particles move on graphs. The explorer lets you move two particles on a Y graph, count cells in the Abrams discretization of a finite simple graph, and inspect how those cells glue together for the Y example.
+**An interactive companion to my undergraduate mathematics honors thesis.**
 
-## Run locally
+Can two particles swap places on a track without touching? On a straight track, they have to stay in the same order. Give the track a third arm and one particle can wait there while the other passes through the junction. I built this browser app so anyone can explore that question, change the track, and reproduce the calculations.
 
-Use Python 3.12 or newer and a modern browser with WebGL for the 3D particle viewer. The app uses the Python standard library and bundles Three.js. SageMath is optional for regenerating the Y graph data and running the standalone examples. Node.js is used for the JavaScript tests.
+[What the math reveals](#what-the-math-reveals) · [Why digitize the research?](#why-digitize-the-research) · [Try it locally](#try-it-locally) · [Technical details](#the-graph-and-the-two-configuration-spaces)
+
+![The browser viewer after a successful exchange. Blue particle B is on the left arm, red particle A is on the right, and the third arm is empty.](docs/images/particle-exchange.webp)
+
+*After the exchange, A and B have swapped arms. The third arm gave one particle a place to wait.*
+
+## What the math reveals
+
+A **configuration** records where both particles are at the same time. The **configuration space** collects all the collision-free arrangements and describes how one arrangement can change into another. Even a small track has infinitely many arrangements because particles can stop anywhere along it.
+
+To study that space on a computer, I implemented an established method called the **Abrams discretization**. It builds a finite model from the track's junctions and segments. For the Y-shaped track with two labeled particles, the model has **12 dots and 12 connecting segments, all forming one loop**. Each dot records one arrangement with both particles at junctions or endpoints. Each connecting segment records a move one particle can make while the other stays put. When the track meets the [subdivision conditions](#subdivision-checks), the finite model preserves which parts of the full space are connected and how its loops behave.
+
+![The generated configuration model forms a loop of 12 dots. A selected move highlights two neighboring dots and the corresponding arm of the Y-shaped track.](docs/images/configuration-loop.webp)
+
+*The loop maps the possible arrangements and moves. The highlighted segment shows A moving along the left arm while B stays at the right endpoint.*
+
+## Why digitize the research?
+
+- **Make an abstract object visible.** The app links the map of possible moves to the original track. Select a move in the map and see exactly which particle moves and where.
+- **Run new experiments.** Change the track or the number of particles and recompute the finite model's building blocks. For example, the **Interval** preset gives two endpoint arrangements with no move joining them. The **Y graph** gives a whole loop of moves. That gives a concrete way to investigate how branching changes what's possible.
+- **Make results reproducible.** The Python calculator computes exact counts. The tests check the counting formula against a separate enumeration of individual arrangements and moves on small examples. Anyone can rerun those checks or supply a new track.
+
+## Try it locally
+
+You’ll need Python 3.12 or newer and a browser with WebGL. The app bundles Three.js and uses Python’s standard library.
 
 ```sh
 git clone https://github.com/antonsmolyanyy/Configuration-Space-Explorer.git
@@ -12,11 +36,13 @@ cd Configuration-Space-Explorer/y_graph_viewer
 python3 serve.py
 ```
 
-Open [the local viewer](http://127.0.0.1:8765/) if the browser does not open automatically. Keep the server running while using the app. Stop it with Ctrl+C. Use `--no-open` to skip opening a browser or `--port 8766` to choose a different port. Serve the files over HTTP so the browser can load the modules, graph JSON, and calculator API.
+Open [the local viewer](http://127.0.0.1:8765/) if it doesn’t open automatically.
 
-1. In the **Particle viewer**, select A or B, then drag the particle, click an arm, or use the arm and position controls. **Watch an exchange** moves A to the spare arm, B to A's original arm, and A to B's original arm.
-2. Open **Abrams cell counts**. The default Y graph with two labeled particles gives 12 vertices, 12 edges, and 0 squares. Choose another preset or enter vertex IDs and one edge endpoint pair per line to count cells for a different graph. List isolated vertices explicitly.
-3. Click **Generate configuration model** below the Y graph counts. Select a dot to see the two particle positions. Select a segment to highlight its endpoint configurations and the arm on which one particle moves. **Back to counts** returns to the calculation.
+1. In the **Particle viewer**, choose **Watch an exchange** to see the particles use the spare arm to swap places. You can also drag either particle yourself.
+2. Open **Abrams cell counts**. The Y-shaped track with two particles gives **12 vertices, 12 edges, and 0 squares**. Choose **Interval** for the straight-track comparison, or enter your own track as a list of vertices and edge endpoint pairs. List isolated vertices explicitly.
+3. Return to the **Y graph** preset and select **Generate configuration model**. Click a dot or a connecting segment to see the matching arrangement or move on the Y-shaped track.
+
+Keep the server running while you explore. Stop it with Ctrl+C. Use `--no-open` to skip opening a browser or `--port 8766` to choose a different port.
 
 ## The graph and the two configuration spaces
 
