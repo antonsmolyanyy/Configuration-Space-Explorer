@@ -104,7 +104,19 @@ function drawSquare(diagram, square, byId, label, select) {
   return buttons;
 }
 
-export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cells) {
+function fitSourceDrawing(vertices, points, { width, height, padding }) {
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const left = Math.min(...xs), right = Math.max(...xs);
+  const bottom = Math.min(...ys), top = Math.max(...ys);
+  const scale = Math.min((width - 2 * padding) / (right - left || 1), (height - 2 * padding) / (top - bottom || 1));
+  return new Map(vertices.map((id, i) => [id, [
+    width / 2 + (points[i][0] - (left + right) / 2) * scale,
+    height / 2 - (points[i][1] - (bottom + top) / 2) * scale,
+  ]]));
+}
+
+export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cells, sourceDrawing) {
   const diagram = document.getElementById('configuration-diagram');
   const source = document.getElementById('source-diagram');
   const description = document.getElementById('selected-cell');
@@ -121,9 +133,10 @@ export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cell
   const squares = cells.filter(cell => cell.dimension === 2);
   const byId = new Map(cells.map(cell => [cell.id, cell]));
   const endpoints = edges.map(cell => cell.faces);
-  const { positions, cycle } = layoutGraph(vertices.map(cell => cell.id), endpoints, modelSize);
+  const { positions, depths, cycle } = layoutGraph(vertices.map(cell => cell.id), endpoints, modelSize);
   const { nodes, segments: overviewSegments } = drawingGeometry(positions, endpoints);
-  const sourcePositions = layoutGraph(sourceVertices, sourceEdges, sourceSize).positions;
+  const sourcePositions = sourceDrawing ? fitSourceDrawing(sourceVertices, sourceDrawing, sourceSize)
+    : layoutGraph(sourceVertices, sourceEdges, sourceSize).positions;
   const sourceGeometry = drawingGeometry(sourcePositions, sourceEdges);
   const canDrag = Boolean(cycle && squares.length === 0);
   const layout = document.getElementById('model-diagrams');
@@ -295,7 +308,7 @@ export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cell
         canvas.setAttribute('aria-label', '3D model. Arrow keys rotate, plus and minus zoom, Home resets the view.');
         canvas.setAttribute('aria-describedby', 'camera-help');
         scene.replaceChildren(canvas);
-        spatial = createModel3D(canvas, vertices, edges, { nodes, frame: modelSize, cycle }, select);
+        spatial = createModel3D(canvas, vertices, edges, { nodes, depths, frame: modelSize }, select);
       }
       spatial.reset();
       spatial.highlight(selected, activeSquare);

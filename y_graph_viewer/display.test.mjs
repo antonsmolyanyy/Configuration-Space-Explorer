@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {displayPositions,coordinateLabels} from './visual-clearance.mjs';
+import {displayPositions,coordinateLabels,spreadScreenPoints} from './visual-clearance.mjs';
 const arms={e1:[-173,100],e2:[173,100],e3:[0,-200]};
 function separation(a,b){const v=arms[a.edge],w=arms[b.edge];return Math.hypot(v[0]*a.t-w[0]*b.t,v[1]*a.t-w[1]*b.t);}
 for(const [name,a,b] of [
@@ -22,4 +22,23 @@ test('well-separated markers retain their true positions',()=>{
 test('distinct same-arm coordinates get distinct numeric labels',()=>{
  const a={edge:'e1',t:0.373},b={edge:'e1',t:0.37300000000000005};
  const labels=coordinateLabels(a,b);assert.notEqual(...labels);assert.equal(Number(labels[0]),a.t);assert.equal(Number(labels[1]),b.t);
+});
+test('precise labels remain distinct with up to four particles and isolated vertices', () => {
+  const points = [
+    { edge: 'e1', t: .373 },
+    { edge: 'e1', t: .37300000000000005 },
+    { edge: 'e1', t: .3730000000000001 },
+    { vertex: 'isolated' },
+  ];
+  const labels = coordinateLabels(...points);
+  assert.deepEqual(labels.slice(0, 3).map(Number), points.slice(0, 3).map(p => p.t));
+  assert.equal(labels[3], '');
+});
+
+test('particles that project to the same pixel keep their order along an edge', () => {
+  const points = [.25, .24999999999999997, .24999999999999994, .2499999999999999].map(t =>
+    ({ x: 100, y: 100, edge: 'e1', t, axis: { x: 1, y: 0 } }));
+  const separated = spreadScreenPoints(points, 30);
+  assert.ok(separated.slice(1).every((point, i) => separated[i].x - point.x > 29.99));
+  assert.ok(points.every(point => point.x === 100));
 });

@@ -1,21 +1,15 @@
-import { drawModel } from './model.mjs';
+import { drawModel } from './model.mjs?v=2';
+import { graphPresets as presets } from './graph-presets.mjs';
+import { readGraphFragment, viewerInput } from './graph-transfer.mjs';
 
 const $=id=>document.getElementById(id);
-const presets={
- y:{name:'Y graph',vertices:'o a b c',edges:'o a\no b\no c'},
- interval:{name:'Interval',vertices:'a b',edges:'a b'},
- circle:{name:'Triangle cycle',vertices:'a b c',edges:'a b\nb c\nc a'},
- lollipop:{name:'Lollipop',vertices:'1 2 3 4',edges:'1 2\n2 3\n1 3\n3 4'},
- star4:{name:'Four-arm star',vertices:'o a b c d',edges:'o a\no b\no c\no d'},
- star5:{name:'Five-arm star',vertices:'o a b c d e',edges:'o a\no b\no c\no d\no e'},
- double:{name:'Two branching hubs',vertices:'a b c d e f g h',edges:'a b\na c\na d\na e\nb f\nb g\nb h'},
-};
 const split=text=>text.trim().split(/[\s,]+/).filter(Boolean);
 const cellName=k=>['Vertices','Edges','Squares','Cubes'][k]||`${k}-cells`;
 function text(parent,tag,value){const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;}
 let sequence=0;
 let modelInput;
 let closeModel;
+let sourcePositions;
 
 function resetModelButton() {
   modelInput = undefined;
@@ -24,7 +18,7 @@ function resetModelButton() {
   $('model-status').textContent = '';
   $('model-status').classList.remove('error');
 }
-async function calculate(){
+async function calculate(openModel = false){
  const request=++sequence;const button=$('calculate');button.disabled=true;
  resetModelButton();
  $('count-status').textContent='Counting disjoint supports…';$('count-status').classList.remove('error');$('results').hidden=true;
@@ -46,8 +40,9 @@ async function calculate(){
   $('euler').textContent=data.rows.map((r,i)=>`${i?(i%2?' − ':' + '):''}${r.count}`).join('')+` = ${data.euler_characteristic}`;
   $('count-status').textContent=`Exact counts for ${data.particles} labeled particles. Dimensions 0 through ${data.particles}.`;$('results').hidden=false;
   if (data.model_available) {
-    modelInput = { body, name, subdivision: sub };
+    modelInput = { body, name, subdivision: sub, positions: sourcePositions };
     $('generate-model').hidden = false;
+    if (openModel) await generateModel();
   } else {
     $('model-status').textContent = data.model_unavailable_reason;
   }
@@ -55,10 +50,10 @@ async function calculate(){
  finally{if(request===sequence)button.disabled=false;}
 }
 $('count-form').addEventListener('submit',event=>{event.preventDefault();calculate();});
-$('preset').addEventListener('change',()=>{const p=presets[$('preset').value];if(p){$('vertices').value=p.vertices;$('edges').value=p.edges;calculate();}});
-for(const id of ['vertices','edges'])$(id).addEventListener('input',()=>{$('preset').value='custom';$('count-status').textContent='Input changed. Calculate to update the results.';$('results').hidden=true;sequence++;$('calculate').disabled=false;resetModelButton();});
+$('preset').addEventListener('change',()=>{const p=presets[$('preset').value];if(p){sourcePositions=undefined;$('vertices').value=p.vertices;$('edges').value=p.edges;calculate();}});
+for(const id of ['vertices','edges'])$(id).addEventListener('input',()=>{sourcePositions=undefined;$('preset').value='custom';$('count-status').textContent='Input changed. Calculate to update the results.';$('results').hidden=true;sequence++;$('calculate').disabled=false;resetModelButton();});
 $('particle-count').addEventListener('input',()=>{$('results').hidden=true;$('count-status').textContent='Particle count changed. Calculate to update.';sequence++;$('calculate').disabled=false;resetModelButton();});
-$('generate-model').addEventListener('click', async () => {
+async function generateModel() {
   // Generate from the input that produced the visible counts.
   const input = modelInput;
   if (!input) return;
@@ -76,7 +71,7 @@ $('generate-model').addEventListener('click', async () => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Model generation failed.');
     if (modelInput !== input) return;
-    closeModel = drawModel(input.body, data.cells);
+    closeModel = drawModel(input.body, data.cells, input.positions);
     $('model-title').textContent = `Abrams model ${$('result-title').textContent}`;
     $('source-title').textContent = input.name;
     $('model-adequacy').hidden = input.subdivision.passed;
@@ -94,14 +89,37 @@ $('generate-model').addEventListener('click', async () => {
   } finally {
     if (modelInput === input) button.disabled = false;
   }
-});
+}
+
+$('generate-model').addEventListener('click', generateModel);
 
 $('back-to-counts').addEventListener('click', () => {
   closeModel?.();
   closeModel = undefined;
   $('model-view').hidden = true;
   $('count-view').hidden = false;
+  const url = new URL(location.href);
+  if (url.searchParams.get('view') === 'model') {
+    url.searchParams.delete('view');
+    history.replaceState(history.state, '', url);
+  }
   $('generate-model').focus();
 });
 
-calculate();
+try {
+  const snapshot = readGraphFragment(location.hash);
+  if (snapshot) {
+    const { key, source, n } = viewerInput(snapshot);
+    $('preset').value = key;
+    $('vertices').value = source.vertices;
+    $('edges').value = source.edges;
+    $('particle-count').value = n;
+    sourcePositions = snapshot.positions;
+    $('back-to-viewer').href = `./${location.hash}`;
+  }
+  calculate(new URLSearchParams(location.search).get('view') === 'model');
+} catch (error) {
+  $('count-status').textContent = error.message;
+  $('count-status').classList.add('error');
+  $('calculate').disabled = false;
+}

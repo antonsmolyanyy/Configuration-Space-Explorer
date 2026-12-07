@@ -27,13 +27,48 @@ export function displayPositions(a, b, screenArms, minimumPixels) {
   return out;
 }
 
-export function coordinateLabels(a, b) {
-  const label = t => t > 0 && t < 0.000001 ? t.toExponential(6) : t.toFixed(6);
-  const labels = [label(a.t), label(b.t)];
-  // If rounding would make distinct same-arm coordinates look equal, show their
-  // shortest round-trip representations instead. This preserves the distinction.
-  if (a.edge === b.edge && a.t !== b.t && labels[0] === labels[1]) {
-    return [a.t.toString(), b.t.toString()];
+export function formatCoordinate(t) {
+  return t > 0 && t < .000001 ? t.toExponential(6) : t.toFixed(6);
+}
+
+export function coordinateLabels(...points) {
+  const labels = points.map(point => point.t === undefined ? '' : formatCoordinate(point.t));
+  // Use the exact representation when rounding makes distinct coordinates look equal.
+  return labels.map((label, index) => {
+    const point = points[index];
+    const roundedTogether = points.some((other, i) =>
+      point.edge === other.edge && point.t !== other.t && label === labels[i]);
+    return roundedTogether ? point.t.toString() : label;
+  });
+}
+
+export function spreadScreenPoints(points, minimumGap) {
+  const spaced = points.map(point => ({ ...point }));
+  for (let iteration = 0; iteration < 32; iteration++) {
+    let moved = false;
+    for (let i = 0; i < spaced.length; i++) {
+      for (let j = i + 1; j < spaced.length; j++) {
+        const a = spaced[i], b = spaced[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const length = Math.hypot(dx, dy);
+        let ux = length ? dx / length : 1;
+        let uy = length ? dy / length : 0;
+        if (a.axis && a.edge === b.edge) {
+          // Preserve the order on an edge even if coordinates project to the same pixel.
+          const direction = Math.sign(b.t - a.t);
+          ux = a.axis.x * direction;
+          uy = a.axis.y * direction;
+        }
+        const offset = (minimumGap - (dx * ux + dy * uy)) / 2;
+        if (offset < .001) continue;
+        moved = true;
+        a.x -= ux * offset;
+        a.y -= uy * offset;
+        b.x += ux * offset;
+        b.y += uy * offset;
+      }
+    }
+    if (!moved) break;
   }
-  return labels;
+  return spaced;
 }

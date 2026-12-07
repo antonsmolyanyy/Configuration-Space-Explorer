@@ -3,36 +3,135 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Explore two labeled particles moving continuously on a Y graph.">
-  <title>Y graph · Configuration Space Explorer</title>
+  <meta name="description" content="Explore two, three, or four labeled particles moving continuously on example graphs or a custom graph.">
+  <title>Continuous viewer · Configuration Space Explorer</title>
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=7">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
-<body>
-  <header class="topbar"><a class="brand" href="./"><span class="brand-symbol">Y</span> Configuration Space Explorer</a><span class="experiment">HONORS THESIS <span>/</span> EXPERIMENT 01</span></header>
-  <main>
-    <section class="intro"><a href="counts.html" class="model-tag">Abrams cell counts →</a><div class="model-tag"><span></span> Continuous graph <i>Γ = K₁,₃</i></div></section>
+<body class="viewer-page">
+  <header class="topbar">
+    <a class="brand" href="./"><span class="brand-symbol">Y</span> Configuration Space Explorer</a>
+    <a id="viewer-counts-link" class="viewer-nav" href="counts.html">Abrams cell counts →</a>
+  </header>
+  <main class="viewer-main">
+    <section class="intro viewer-intro">
+      <div>
+        <h1>Continuous configuration space</h1>
+        <p class="subtitle">Move labeled particles along a graph without letting them meet.</p>
+      </div>
+      <div class="viewer-options">
+        <label for="graph-preset">Graph<select id="graph-preset"><option value="y">Y graph</option></select></label>
+        <div class="particle-count-control" role="group" aria-labelledby="particle-stepper-label">
+          <span id="particle-stepper-label">Particles</span>
+          <div class="particle-stepper">
+            <button id="remove-particle" type="button" aria-label="Remove a particle" disabled>−</button>
+            <output id="particle-count" aria-label="Particle count">2</output>
+            <button id="add-particle" type="button" aria-label="Add a particle">+</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <details id="custom-editor" class="graph-editor">
+      <summary id="custom-summary">Build a custom graph</summary>
+      <form id="custom-form">
+        <div class="editor-modes" role="group" aria-label="Graph input method">
+          <button id="draw-graph" class="secondary-button" type="button" aria-pressed="true" aria-controls="graph-builder">Draw graph</button>
+          <button id="type-graph" class="secondary-button" type="button" aria-pressed="false" aria-controls="graph-text-fields">Enter text</button>
+        </div>
+        <div id="graph-builder" class="graph-builder">
+          <div class="builder-toolbar">
+            <div class="builder-tools" role="group" aria-label="Drawing tools">
+              <button class="secondary-button" type="button" data-builder-tool="draw" aria-pressed="true">Draw</button>
+              <button class="secondary-button" type="button" data-builder-tool="move" aria-pressed="false">Move</button>
+              <button class="secondary-button" type="button" data-builder-tool="erase" aria-pressed="false">Erase</button>
+            </div>
+            <div class="builder-tools">
+              <button id="undo-graph" class="secondary-button" type="button" disabled>Undo</button>
+              <button id="empty-graph" class="secondary-button" type="button">Start empty</button>
+            </div>
+          </div>
+          <p id="builder-hint" class="builder-hint"></p>
+          <div id="graph-board" class="graph-board" data-mode="draw" role="group" aria-label="Graph drawing canvas" aria-describedby="builder-hint">
+            <svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-label="Graph edges"></svg>
+            <div class="builder-vertices"></div>
+          </div>
+          <output class="builder-size" aria-label="Draft graph size"></output>
+        </div>
+        <div id="graph-text-fields" class="graph-text-fields" hidden>
+          <div class="editor-field">
+            <label for="custom-vertices">Vertex IDs <span>(optional)</span></label>
+            <input id="custom-vertices" type="text" spellcheck="false" aria-describedby="vertices-help">
+            <p id="vertices-help">Separate IDs with spaces or commas. Include any isolated vertices here.</p>
+          </div>
+          <div class="editor-field">
+            <label for="custom-edges">Edges</label>
+            <textarea id="custom-edges" rows="4" spellcheck="false" aria-describedby="edges-help" placeholder="a b&#10;b c"></textarea>
+            <p id="edges-help">Enter one pair of IDs per line. The viewer adds any vertices named here.</p>
+          </div>
+        </div>
+        <div class="editor-actions">
+          <button id="load-graph" class="primary-button" type="submit">View graph</button>
+          <button id="count-draft" class="secondary-button" type="button">Count cells →</button>
+          <button id="copy-graph" class="secondary-button" type="button">Copy current graph</button>
+        </div>
+        <p id="custom-status" class="editor-status" role="status" hidden></p>
+      </form>
+    </details>
+
     <div class="workspace">
-      <section class="viewport" aria-label="Interactive Y graph">
-        <div class="view-top"><span><span class="live-dot"></span> LIVE VIEW</span><button id="camera-reset" class="text-button">Reset camera ↗</button></div>
-        <div id="scene" role="img" aria-label="A Y-shaped graph with movable red particle A and blue particle B. Use the adjacent controls as an alternative to dragging."><div id="loading">Loading the Y graph…</div></div>
-        <div class="view-caption"><span>Drag a particle or click an arm to move it.</span><span class="rotate-hint">Drag empty space to tilt · Scroll to zoom</span></div>
+      <section class="viewport" aria-labelledby="graph-title">
+        <div class="view-top">
+          <div><h2 id="graph-title">Y graph</h2><span id="graph-size"></span></div>
+          <button id="graph-reset" class="secondary-button" type="button">Reset graph</button>
+        </div>
+        <div id="scene" role="group" aria-label="Interactive graph" aria-describedby="view-hint">
+          <div id="loading">Loading the graph…</div>
+        </div>
+        <nav class="graph-analysis" aria-label="Abrams actions">
+          <div class="view-caption"><span id="view-hint">Drag a particle or click an edge to move the selected particle.</span><span class="rotate-hint">Drag empty space to tilt · Scroll to zoom</span></div>
+          <div class="graph-analysis-links">
+            <a id="graph-counts-link" class="primary-button" href="counts.html">Count the cells <span aria-hidden="true">→</span></a>
+            <a id="graph-model-link" class="secondary-button" href="counts.html?view=model" aria-describedby="graph-model-note">Create Abrams model <span aria-hidden="true">→</span></a>
+          </div>
+          <p id="graph-model-note" hidden>Model visualization is available with two particles.</p>
+        </nav>
       </section>
       <aside class="controls" aria-label="Particle controls">
-        <div class="panel-heading"><h2>The particles</h2><span>LABELED · 2</span></div>
-        <p class="help">Choose a particle, then choose where it goes.</p>
-        <div class="particle-tabs" role="group" aria-label="Select a particle"><button id="select-A" class="particle-tab selected" aria-pressed="true"><span class="particle-dot a">A</span><span>Particle A<small id="summary-A">Arm a · 0.820000</small></span><span class="selection-mark">↗</span></button><button id="select-B" class="particle-tab" aria-pressed="false"><span class="particle-dot b">B</span><span>Particle B<small id="summary-B">Arm b · 0.820000</small></span><span class="selection-mark">↗</span></button></div>
-        <div class="position-control"><div class="control-label"><label for="arm">Move to arm</label><span>VIA THE CENTER</span></div><select id="arm"><option value="e1">a — upper left</option><option value="e2">b — upper right</option><option value="e3">c — lower arm</option></select><div class="control-label position-label"><label for="position">Position on arm</label><output id="position-value" for="position">0.820</output></div><input id="position" type="range" min="0" max="1" step="0.001" value="0.82" aria-describedby="position-help"><div class="range-labels"><span>0 · center</span><span>1 · leaf</span></div><p id="position-help" class="fine-print">The coordinate t can vary continuously along an edge.</p></div>
-        <div id="status" class="status" role="status" aria-live="polite"><span class="status-dot"></span><span id="status-text">Ready. Both particles are free to move.</span></div>
-        <details class="precise-entry"><summary>Enter a precise coordinate</summary><form id="precise-form"><label for="exact-position">Coordinate t on the chosen arm</label><div><input id="exact-position" type="number" min="0" max="1" step="any" value="0.82" required><button type="submit">Move</button></div></form></details>
-        <div class="separation"><div><span>Graph distance <i>d<sub>Γ</sub>(A, B)</i></span><span><output id="separation-value" aria-label="Distance between particles">1.640000</output> &gt; 0</span></div><p>Dots stay full-size. Tiny separations are visually expanded; coordinates stay unchanged.</p></div>
-        <div class="demo"><p class="eyebrow">TRY THE THIRD ARM</p><h3>Watch them exchange.</h3><p>The spare branch lets A and B pass around each other without meeting.</p><button id="exchange" class="primary-button"><span>▶</span> Watch an exchange</button><div class="demo-actions"><button id="pause" class="secondary-button" disabled>Pause</button><button id="reset" class="secondary-button">Reset positions</button></div><p class="fine-print">The demonstration starts from the initial positions.</p></div>
+        <div class="panel-heading"><h2>Particles</h2><span id="particle-count-label">LABELED · 2</span></div>
+        <div id="particle-tabs" class="particle-tabs" role="group" aria-label="Select a particle"></div>
+        <div id="position-control" class="position-control">
+          <div class="control-label"><label for="arm">Move to edge</label></div>
+          <select id="arm"></select>
+          <div class="control-label position-label"><label for="position">Position on edge</label><output id="position-value" for="position"></output></div>
+          <input id="position" type="range" min="0" max="1" step="0.001" value="0.82" aria-describedby="edge-ends">
+          <div id="edge-ends" class="range-labels"><span id="edge-start"></span><span id="edge-end"></span></div>
+        </div>
+        <div id="status" class="status" role="status"><span class="status-dot"></span><span id="status-text">Choose a particle and a destination.</span></div>
+        <details id="precise-entry" class="precise-entry">
+          <summary>Enter a precise coordinate</summary>
+          <form id="precise-form">
+            <label for="exact-position">Coordinate t on the chosen edge</label>
+            <div><input id="exact-position" type="number" min="0" max="1" step="any" required><button type="submit">Move</button></div>
+          </form>
+        </details>
+        <div class="separation">
+          <div><span id="distance-label">Graph distance between particles</span><output id="separation-value" aria-labelledby="distance-label"></output></div>
+          <p>Each edge has length 1. Markers can spread apart on screen while their coordinates stay exact.</p>
+        </div>
+        <div class="viewer-actions">
+          <button id="pause" class="secondary-button" type="button" disabled>Pause</button>
+          <button id="reset" class="secondary-button" type="button">Reset positions</button>
+        </div>
+        <div id="exchange-demo" class="demo">
+          <h3>Watch them exchange</h3>
+          <p>The spare branch lets A and B swap places without meeting.</p>
+          <button id="exchange" class="primary-button" type="button"><span aria-hidden="true">▶</span> Watch an exchange</button>
+        </div>
       </aside>
     </div>
-    <section class="notes"><div><span class="note-number">01</span><div><h3>Edges are intervals.</h3><p>Particles move anywhere along an arm, including its interior.</p></div></div><div><span class="note-number">02</span><div><h3>The center is shared.</h3><p>Changing arms means traveling through the same central vertex.</p></div></div><div><span class="note-number">03</span><div><h3>Labels stay attached.</h3><p>A stays red and B stays blue, even after they exchange places.</p></div></div></section>
-    <footer><span>Γ: 4 vertices · 3 edges <span class="footer-divider">/</span> Labeled point particles: A, B</span><span>Full-size dots · Mathematical positions stay distinct.</span></footer>
   </main>
-  <script type="module" src="app.mjs"></script>
+  <script type="module" src="app.mjs?v=6"></script>
 </body>
 </html>

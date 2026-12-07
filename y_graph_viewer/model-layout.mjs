@@ -8,7 +8,8 @@ export function layoutGraph(vertexIds, edges, { width, height, padding }) {
 
   const components = connectedComponents(vertexIds, neighbors);
   const positions = new Map();
-  if (components.length === 0) return { positions, cycle: undefined };
+  const depths = new Map();
+  if (components.length === 0) return { positions, depths, cycle: undefined };
 
   const columns = Math.min(components.length, Math.ceil(Math.sqrt(components.length * width / height)));
   const rows = Math.ceil(components.length / columns);
@@ -26,12 +27,16 @@ export function layoutGraph(vertexIds, edges, { width, height, padding }) {
       order.forEach((id, i) => {
         const [x, y] = pointsOnCircle(i, order.length);
         positions.set(id, [cx + radius * x, cy + radius * y]);
+        depths.set(id, 0);
       });
       if (components.length === 1) cycle = order;
       return;
     }
 
-    const points = arrangeComponent(component, neighbors);
+    const shape = layoutCube(component, neighbors)
+      ?? layoutStarOrPath(component, neighbors)
+      ?? layoutGrid(component, neighbors);
+    const points = shape ? component.map(id => shape.get(id)) : arrangeComponent(component, neighbors);
     const xs = points.map(([x]) => x);
     const ys = points.map(([, y]) => y);
     const minX = Math.min(...xs);
@@ -43,12 +48,13 @@ export function layoutGraph(vertexIds, edges, { width, height, padding }) {
       (boxHeight - 2 * margin) / (spanY || 1),
     );
     component.forEach((id, i) => {
-      const [x, y] = points[i];
+      const [x, y, z] = points[i];
       positions.set(id, [cx + (x - minX - spanX / 2) * scale, cy + (y - minY - spanY / 2) * scale]);
+      if (z !== undefined) depths.set(id, z * scale);
     });
   });
 
-  return { positions, cycle };
+  return { positions, depths, cycle };
 }
 
 export function drawingGeometry(positions, edges) {
@@ -132,10 +138,145 @@ function pointsOnCircle(index, count) {
   return [Math.sin(angle), -Math.cos(angle)];
 }
 
+function traceBranch(start, next, neighbors) {
+  const path = [start, next];
+  while (neighbors.get(path.at(-1)).length === 2) {
+    const previous = path.at(-2);
+    path.push(neighbors.get(path.at(-1)).find(id => id !== previous));
+  }
+  return path;
+}
+
+function layoutCube(component, neighbors) {
+  const degree = id => neighbors.get(id).length;
+  const corners = component.filter(id => degree(id) === 3);
+  if (corners.length !== 8 || !component.every(id => degree(id) === 2 || degree(id) === 3)) return;
+
+  // Trace past degree-two vertices to read the connections among the eight corners.
+  const paths = new Map();
+  for (const corner of corners) {
+    const fromCorner = new Map();
+    for (const next of neighbors.get(corner)) {
+      const path = traceBranch(corner, next, neighbors);
+      const end = path.at(-1);
+      if (end === corner || fromCorner.has(end)) return;
+      fromCorner.set(end, path);
+    }
+    paths.set(corner, fromCorner);
+  }
+
+  // Treat a corner as a three-bit coordinate. The root's neighbors change
+  // one bit, and each pair has the corresponding two-bit corner in common.
+  const root = corners[0];
+  const [x, y, z] = paths.get(root).keys();
+  const cornerAt = [root, x, y, undefined, z, undefined, undefined];
+  for (const [first, second, mask] of [[x, y, 3], [x, z, 5], [y, z, 6]]) {
+    const common = [...paths.get(first).keys()].filter(id => id !== root && paths.get(second).has(id));
+    if (common.length !== 1) return;
+    cornerAt[mask] = common[0];
+  }
+  cornerAt.push(corners.find(id => !cornerAt.includes(id)));
+  const bits = new Map(cornerAt.map((id, mask) => [id, mask]));
+  if (bits.size !== 8 || bits.has(undefined)) return;
+  for (const [start, ends] of paths) {
+    if (![...ends.keys()].every(end => [1, 2, 4].includes(bits.get(start) ^ bits.get(end)))) return;
+  }
+
+  const points = new Map(cornerAt.map((id, mask) => [id, rotatedCubePoint(mask)]));
+  for (const [start, ends] of paths) {
+    for (const [end, path] of ends) {
+      if (bits.get(start) > bits.get(end)) continue;
+      const first = points.get(start);
+      const last = points.get(end);
+      path.slice(1, -1).forEach((id, index) => {
+        const t = (index + 1) / (path.length - 1);
+        points.set(id, first.map((value, axis) => value + (last[axis] - value) * t));
+      });
+    }
+  }
+  return points;
+}
+
+function rotatedCubePoint(mask) {
+  const [x, y, z] = [1, 2, 4].map(bit => mask & bit ? 1 : -1);
+  // Turn the cube around a face diagonal so both square ends remain visible.
+  const shift = 0.34;
+  const cosine = Math.sqrt(1 - 2 * shift ** 2);
+  const skew = (cosine - 1) * (x + y) / 2;
+  return [x + skew - shift * z, -(y + skew - shift * z), cosine * z + shift * (x + y)];
+}
+
+function layoutStarOrPath(component, neighbors) {
+  if (component.length === 1) return new Map([[component[0], [0, 0, 0]]]);
+  const hubs = component.filter(id => neighbors.get(id).length > 2);
+  if (hubs.length > 1) return;
+  if (hubs.length === 0) {
+    const first = component.find(id => neighbors.get(id).length === 1);
+    const path = traceBranch(first, neighbors.get(first)[0], neighbors);
+    return new Map(path.map((id, i) => [id, [i, 0, 0]]));
+  }
+
+  const [hub] = hubs;
+  const arms = neighbors.get(hub).map(id => traceBranch(hub, id, neighbors));
+  if (arms.some(path => path.at(-1) === hub)) return;
+  const points = new Map([[hub, [0, 0, 0]]]);
+  arms.forEach((path, i) => {
+    const [x, y] = pointsOnCircle(i, arms.length);
+    path.slice(1).forEach((id, j) => points.set(id, [(j + 1) * x, (j + 1) * y, 0]));
+  });
+  return points;
+}
+
+function layoutGrid(component, neighbors) {
+  const degree = id => neighbors.get(id).length;
+  const corners = component.filter(id => degree(id) === 2);
+  if (corners.length !== 4 || !component.every(id => degree(id) >= 2 && degree(id) <= 4)) return;
+
+  const [origin, ...others] = corners;
+  const fromOrigin = distancesFrom(origin, neighbors);
+  const [, adjacent, opposite] = others.sort((a, b) => fromOrigin.get(a) - fromOrigin.get(b));
+  const width = fromOrigin.get(adjacent);
+  const height = fromOrigin.get(opposite) - width;
+  if (height < 1 || (width + 1) * (height + 1) !== component.length) return;
+
+  const fromAdjacent = distancesFrom(adjacent, neighbors);
+  const points = new Map();
+  const occupied = new Set();
+  for (const id of component) {
+    // Distances to opposite ends of a grid row are x + y and width - x + y.
+    const x = (fromOrigin.get(id) - fromAdjacent.get(id) + width) / 2;
+    const y = fromOrigin.get(id) - x;
+    const location = x + ',' + y;
+    if (!Number.isInteger(x) || x < 0 || x > width || y < 0 || y > height || occupied.has(location)) return;
+    occupied.add(location);
+    points.set(id, [x, y, 0]);
+  }
+  for (const [id, [x, y]] of points) {
+    const expected = (x > 0) + (x < width) + (y > 0) + (y < height);
+    if (degree(id) !== expected || !neighbors.get(id).every(next => {
+      const [nx, ny] = points.get(next);
+      return Math.abs(nx - x) + Math.abs(ny - y) === 1;
+    })) return;
+  }
+  return points;
+}
+
+function distancesFrom(start, neighbors) {
+  const distances = new Map([[start, 0]]);
+  const queue = [start];
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i];
+    for (const next of neighbors.get(id)) {
+      if (distances.has(next)) continue;
+      distances.set(next, distances.get(id) + 1);
+      queue.push(next);
+    }
+  }
+  return distances;
+}
+
 function arrangeComponent(component, neighbors) {
   const size = component.length;
-  if (size === 1) return [[0, 0]];
-  if (size === 2) return [[-1, 0], [1, 0]];
 
   const points = component.map((_, i) => pointsOnCircle(i, size));
   const indexById = new Map(component.map((id, i) => [id, i]));

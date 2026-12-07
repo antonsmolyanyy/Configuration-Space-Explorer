@@ -38,9 +38,9 @@ python3 serve.py
 
 Open [the local viewer](http://127.0.0.1:8765/) if it doesn’t open automatically.
 
-1. In the **Particle viewer**, choose **Watch an exchange** to see the particles use the spare arm to swap places. You can also drag either particle yourself.
-2. Open **Abrams cell counts**. The Y-shaped track with two particles gives **12 vertices, 12 edges, and 0 squares**. Choose **Interval** for the straight-track comparison, or enter your own track as a list of vertices and edge endpoint pairs. List isolated vertices explicitly.
-3. Click **Generate configuration model**. Select a dot or segment to see its particle configuration and highlight its boundary. For models with square cells, pick a square to see its four edges in the main diagram. Select an edge to see which squares attach to it. For a single cycle, **Drag** moves the marker around the loop with the pointer or arrow keys. **Back to counts** returns to the calculation.
+1. In the **Particle viewer**, choose a graph and move two, three, or four labeled particles by dragging them or using the position controls. Open **Build a custom graph** to place vertices and drag edges between them, or switch to **Enter text** to paste a vertex and edge list. **Reset graph** restores the camera and the particles' starting positions. On the Y graph with two particles, **Watch an exchange** shows how the spare arm lets A and B swap places.
+2. Choose **Count the cells** under the interactive graph, or **Count cells** in the graph builder. The calculator loads your vertices, edges, and particle count and calculates automatically. The Y-shaped track with two particles gives **12 vertices, 12 edges, and 0 squares**. You can also edit the graph or choose a preset on the count page.
+3. Choose **Create Abrams model** under the interactive graph or **Generate configuration model** on the count page. Select a dot or segment to see its particle configuration and highlight its boundary. Try **Four-arm star** with two particles to see the subdivided cube in 2D and 3D. For models with square cells, pick a square to see its four boundary edges. For a single cycle, **Drag** moves the marker around the loop with the pointer or arrow keys.
 
 Keep the server running while you explore. Stop it with Ctrl+C. Use `--no-open` to skip opening a browser or `--port 8766` to choose a different port.
 
@@ -48,25 +48,25 @@ Keep the server running while you explore. Stop it with Ctrl+C. Use `--no-open` 
 
 A finite graph is a topological space in which each edge is an interval. An ordered configuration of `n` particles is an `n`-tuple of distinct points on that space. Slot one belongs to particle A, slot two to B, and so on. Swapping two slots gives a different configuration.
 
-The particle viewer illustrates motion in the continuous space `Confₙ(G)`. A particle may be anywhere along an arm, and two particles may be arbitrarily close while their positions remain distinct.
+The particle viewer illustrates motion in the continuous space `Confₙ(G)`. A particle may be anywhere along an edge, and two particles may be arbitrarily close while their positions remain distinct.
 
 The Abrams complex `Dₙ(G)` is a cubical subcomplex of the product graph. Each slot of a cell holds a vertex or an edge. The closures of those factors must be pairwise disjoint. A vertex claims itself, and an edge claims both endpoints. Thus two Y arms cannot appear together in a cell because both claim the central vertex. A cell has dimension `k` when `k` particles have edge factors and can move independently.
 
 With suitable graph subdivision, the inclusion of the discretized space into the continuous one is a homotopy equivalence. The two-particle Y example satisfies the length conditions. Its discretization is a cycle even though its continuous configuration space has two-dimensional regions. [Williams, §5.1](https://scholar.rose-hulman.edu/rhumj/vol21/iss1/8/), [Kurlin, Example 2.1](https://www.intlpress.com/site/pub/files/_fulltext/journals/hha/2012/0014/0001/HHA-2012-14-1-a008.pdf)
 
-## Continuous Y graph viewer
+## Continuous graph viewer
 
-[y_graph.py](y_graph_viewer/y_graph.py) defines a SageMath graph with center `o` and leaves `a`, `b`, and `c`. It checks that the graph is a tree with degrees `3, 1, 1, 1`, then exports the coordinates, edge endpoints, and initial particles to [graph.json](y_graph_viewer/graph.json). The checked-in JSON is a reference snapshot. Running the exporter records the SageMath version and verifies the graph in SageMath.
+[graph-presets.mjs](y_graph_viewer/graph-presets.mjs) provides seven examples for both the particle viewer and the cell counter. The [visual builder](y_graph_viewer/graph-builder.mjs) keeps the drawing and edge list in one draft. Drop an edge on empty space to create its endpoint, then choose **View graph** to use the drawn layout in the particle viewer. In **Enter text**, put one pair of vertex IDs per line in the edge list. Use the optional vertex list to include isolated vertices.
 
-[app.mjs](y_graph_viewer/app.mjs) reads the JSON. It places spheres at the vertices and draws cylinders between each pair of edge endpoints. The position of a particle is stored as `{edge, t}`, where `t` runs from 0 at the center to 1 at the leaf. Three.js interpolates between those two endpoint coordinates to draw the particle. Pointer picking projects the pointer onto the graph plane and maps it back to a position on an arm.
+[app.mjs](y_graph_viewer/app.mjs) draws the input graph with Three.js and maps pointer positions back to its edges. Each particle keeps its label and stores a position as an edge with a coordinate `t` between 0 and 1, or as an isolated vertex. Different edges that meet at a vertex share the same point there. [visual-clearance.mjs](y_graph_viewer/visual-clearance.mjs) adjusts overlapping markers on screen while preserving their graph coordinates.
 
-[motion.mjs](y_graph_viewer/motion.mjs) handles the collision rule and plans paths through the center when particles change arms. The intrinsic graph distance is `|s − t|` on one arm and `s + t` on two different arms. In particular, `t = 0` names the same center on every arm. Each frame checks the interval swept by the moving particle. If it would reach or pass the other particle, it stops at the nearest representable floating-point position on the original side. The viewer moves one particle at a time.
+[viewer-graph.mjs](y_graph_viewer/viewer-graph.mjs) uses unit edge lengths for graph distances and moves one particle at a time. It looks for a route around stationary particles when possible. If every route is blocked, the moving particle stops at the nearest representable coordinate before the first obstacle. The coordinate controls accept precise decimal inputs, including positions closer together than the slider can express.
 
-[visual-clearance.mjs](y_graph_viewer/visual-clearance.mjs) separates the drawn markers when their projected circles would overlap. It works on copies of the positions. Collision detection, the coordinate controls, and the graph-distance readout use the underlying coordinates. Use **Enter a precise coordinate** to try separations smaller than the slider step.
+[y_graph.py](y_graph_viewer/y_graph.py) verifies the original Y graph in SageMath and exports its drawing coordinates and starting positions to [graph.json](y_graph_viewer/graph.json).
 
 ## Counting Abrams cells
 
-[counts.mjs](y_graph_viewer/counts.mjs) sends the vertex list, edge list, and particle count to [serve.py](y_graph_viewer/serve.py). The server calls `count_cells` in [abrams.py](y_graph_viewer/abrams.py). The counter accepts 1–24 vertices, up to 100 edges, and 1–8 labeled particles on finite simple graphs. It has a work limit for dense inputs.
+[counts.mjs](y_graph_viewer/counts.mjs) sends the vertex list, edge list, and particle count to [serve.py](y_graph_viewer/serve.py). Links from the particle viewer carry these inputs and the source drawing in the URL fragment. Model generation uses the same graph and particle count as the displayed counts, and the model's input graph preview uses the carried drawing coordinates. The server calls `count_cells` in [abrams.py](y_graph_viewer/abrams.py). The counter accepts 1–24 vertices, up to 100 edges, and 1–8 labeled particles on finite simple graphs. It has a work limit for dense inputs.
 
 Let `v` be the number of vertices, `n` the number of particles, and `mₖ` the number of size-`k` matchings. A matching is a set of edges with disjoint endpoints. To build a `k`-cell, choose the matching, choose `n − k` stationary vertices from the `v − 2k` vertices left over, and assign all `n` factors to the labeled slots. The result is
 
@@ -92,9 +92,11 @@ For the built-in Y graph, `m₀ = 1`, `m₁ = 3`, and `m₂ = 0`. There are `4 �
 
 For example, `(oa, b)` describes A moving along `oa` while B stays at `b`. Substituting the endpoints of `oa` gives `(o, b)` and `(a, b)`. Those are the two 0-cells to which the configuration edge attaches. A square has four immediate faces, obtained by choosing one of its two moving particles and fixing it at either endpoint.
 
-[model.mjs](y_graph_viewer/model.mjs) draws each configuration edge between its two recorded faces. The layout places cycles around a circle and separates disconnected components. A junction dot marks a configuration vertex. An edge that passes near an unrelated vertex leaves a gap to show that it continues past the vertex.
+[model.mjs](y_graph_viewer/model.mjs) draws each configuration edge between its two recorded faces. [model-layout.mjs](y_graph_viewer/model-layout.mjs) recognizes paths, cycles, stars, rectangular grids, and cube graphs from their connections. Other components use a force-directed layout. A junction dot marks a configuration vertex. An edge that passes near an unrelated vertex leaves a gap to show that it continues past the vertex.
 
-Choose **3D** in a generated model to rotate the vertex-and-edge diagram. It opens at the same angle and scale as the 2D drawing, with depth assigned to the vertices for rotation. Drag across the canvas to turn it, or around the rim to roll it. Scroll or use the zoom buttons to change scale. Click a vertex or edge to inspect its configuration. Selecting a square also shows its filled face in the 3D view. **Reset view** restores the front view.
+For two labeled particles on the four-arm star, the model has 20 vertices and 24 edges. Eight vertices are cube corners, and the other 12 subdivide the cube edges. Both pieces of each subdivided edge remain individually selectable. [Williams, Figure 16](https://arxiv.org/pdf/1911.11186#page=16)
+
+Choose **3D** in a generated model to rotate the vertex-and-edge diagram. It opens at the same angle as the 2D drawing, using the cube's geometry for cube graphs. Drag across the canvas to turn it, or around the rim to roll it. Scroll or use the zoom buttons to change scale. Click a vertex or edge to inspect its configuration. Selecting a square also shows its filled face in the 3D view. **Reset view** restores the front view.
 
 A selected square is drawn separately, and its four boundary edges are highlighted in the main diagram by ID. An edge's list of attached squares comes from reversing the recorded face references. The input graph preview shows the factors of the selected configuration cell.
 

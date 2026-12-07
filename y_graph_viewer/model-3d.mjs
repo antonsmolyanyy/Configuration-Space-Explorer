@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 
-export function createModel3D(canvas, vertices, edges, { nodes, frame, cycle }, select) {
+export function createModel3D(canvas, vertices, edges, { nodes, depths, frame }, select) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   const scene = new THREE.Scene();
@@ -13,11 +13,11 @@ export function createModel3D(canvas, vertices, edges, { nodes, frame, cycle }, 
   camera.position.z = 2 * extent;
   camera.updateMatrixWorld();
 
-  // Keep the flat drawing's vertex positions in the front view. A small,
-  // repeatable depth offset separates projected crossings when viewed from the side.
+  // Recognized shapes supply their own depth. For other shapes, a small,
+  // repeatable offset separates projected crossings when viewed from the side.
   const points = new Map(vertices.map((cell, i) => {
     const [x, y] = nodes.get(cell.id).point;
-    const depth = cycle ? 0 : (THREE.MathUtils.seededRandom(471 + i) - 0.5) * extent * 0.28;
+    const depth = depths.get(cell.id) ?? (THREE.MathUtils.seededRandom(471 + i) - 0.5) * extent * 0.28;
     return [cell.id, new THREE.Vector3(x - halfWidth, halfHeight - y, depth)];
   }));
   const edgeById = new Map(edges.map(cell => [cell.id, cell]));
