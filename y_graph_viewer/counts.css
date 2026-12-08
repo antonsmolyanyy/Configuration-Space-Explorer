@@ -110,6 +110,56 @@
   margin: 4px 0 0;
 }
 
+#source-controls {
+  margin-top: 12px;
+}
+
+#source-controls .model-mode-switch {
+  justify-content: center;
+  margin: 0;
+}
+
+#source-instructions,
+#source-status {
+  margin: 7px 0 0;
+}
+
+#source-status:empty {
+  display: none;
+}
+
+.source-choice {
+  cursor: pointer;
+}
+
+.source-choice:focus {
+  outline: none;
+}
+
+.source-choice:is(:hover, :focus-visible) .source-arm {
+  stroke: var(--inspect-accent);
+  stroke-width: 6;
+}
+
+.source-choice:is(:hover, :focus-visible) .source-vertex {
+  stroke: var(--inspect-accent);
+  stroke-width: 3;
+}
+
+.source-edge-target {
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.source-vertex-target {
+  fill: transparent;
+}
+
+.source-markers,
+.source-label {
+  pointer-events: none;
+}
+
 .cell-button {
   cursor: pointer;
 }
@@ -217,6 +267,12 @@
 
 .square-fill {
   fill: #e8efff;
+}
+
+.selected-square-fill {
+  fill: var(--inspect-accent);
+  fill-opacity: 0.2;
+  pointer-events: none;
 }
 
 #square-diagram .cell-vertex {

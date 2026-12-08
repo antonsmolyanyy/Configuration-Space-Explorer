@@ -1,4 +1,4 @@
-import { drawModel } from './model.mjs?v=2';
+import { drawModel } from './model.mjs?v=4';
 import { graphPresets as presets } from './graph-presets.mjs';
 import { readGraphFragment, viewerInput } from './graph-transfer.mjs';
 

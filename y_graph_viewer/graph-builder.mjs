@@ -51,6 +51,37 @@ export function removeVertex(draft, id) {
   draft.edges = draft.edges.filter(edge => !edge.includes(id));
 }
 
+// Find the closest interior point in screen pixels, even on a stretched canvas.
+function edgeAt(draft, point, scaleX, scaleY) {
+  let closest, distance = 10;
+  draft.edges.forEach(([first, second], edge) => {
+    const from = draft.vertices.find(vertex => vertex.id === first);
+    const to = draft.vertices.find(vertex => vertex.id === second);
+    const dx = (to.x - from.x) * scaleX;
+    const dy = (to.y - from.y) * scaleY;
+    const lengthSquared = dx * dx + dy * dy;
+    if (!lengthSquared) return;
+    const t = ((point.x - from.x) * scaleX * dx + (point.y - from.y) * scaleY * dy) / lengthSquared;
+    if (t <= 0 || t >= 1) return;
+    const x = from.x + (to.x - from.x) * t;
+    const y = from.y + (to.y - from.y) * t;
+    const gap = Math.hypot((point.x - x) * scaleX, (point.y - y) * scaleY);
+    if (gap >= distance) return;
+    closest = { edge, x, y };
+    distance = gap;
+  });
+  return closest;
+}
+
+function splitEdge(draft, index, point) {
+  const [from, to] = draft.edges[index];
+  const id = addVertex(draft, point);
+  // Keep the other edge indices stable when one drag splits two edges.
+  draft.edges[index] = [from, id];
+  draft.edges.push([id, to]);
+  return id;
+}
+
 export function createGraphBuilder(board, onChange) {
   const edgeLayer = board.querySelector('svg');
   const vertexLayer = board.querySelector('.builder-vertices');
@@ -65,10 +96,18 @@ export function createGraphBuilder(board, onChange) {
   let visibleEdges = [], visibleVertices = [];
 
   function instructions() {
-    if (mode === 'move') return 'Drag a vertex to reposition it.';
+    const deleteHint = 'Click a vertex or edge, then press Backspace to delete it.';
     if (mode === 'erase') return 'Click a vertex or edge to remove it.';
-    if (selected !== undefined) return `Choose a second vertex to connect to ${selected}, or click ${selected} again to cancel.`;
-    return 'Click empty space to add a vertex. Drag between vertices, or drop on empty space to add an endpoint.';
+    if (selected?.edge !== undefined) return mode === 'draw'
+      ? 'Double-click the edge to split it, or press Backspace to delete it.'
+      : 'Press Backspace to delete the selected edge.';
+    if (selected?.vertex !== undefined) {
+      return mode === 'draw'
+        ? `Click another vertex to connect it to ${selected.vertex}, or press Backspace to delete ${selected.vertex}.`
+        : `Press Backspace to delete ${selected.vertex}, or drag it to reposition it.`;
+    }
+    if (mode === 'move') return `Drag a vertex to reposition it. ${deleteHint}`;
+    return 'Click empty space to add a vertex. Double-click an edge to split it, or drag to or from an edge to draw a branch.';
   }
 
   function getVertex(id) {
@@ -87,10 +126,13 @@ export function createGraphBuilder(board, onChange) {
   function paint() {
     const moving = mode === 'move' && gesture?.moved ? gesture : undefined;
     const at = id => moving?.vertex === id ? moving.end : getVertex(id);
-    for (const { from, to, line } of visibleEdges) lineBetween(line, at(from), at(to));
+    for (const { from, to, line, index } of visibleEdges) {
+      lineBetween(line, at(from), at(to));
+      line.setAttribute('aria-pressed', String(index === selected?.edge));
+    }
     for (const { id, element } of visibleVertices) {
       placeVertex(element, at(id));
-      element.setAttribute('aria-pressed', String(id === selected));
+      element.setAttribute('aria-pressed', String(id === selected?.vertex));
     }
   }
 
@@ -102,16 +144,16 @@ export function createGraphBuilder(board, onChange) {
       line.dataset.builderEdge = index;
       line.setAttribute('aria-label', `Edge ${from} to ${to}`);
       line.setAttribute('role', 'button');
-      line.setAttribute('tabindex', mode === 'erase' ? '0' : '-1');
+      line.setAttribute('tabindex', '0');
       line.setAttribute('vector-effect', 'non-scaling-stroke');
       line.addEventListener('keydown', event => {
-        if (mode === 'erase' && (event.key === 'Enter' || event.key === ' ')) {
+        if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          commit(() => draft.edges.splice(index, 1));
+          activateEdge(index);
         }
       });
       edgeLayer.append(line);
-      return { from, to, line };
+      return { from, to, line, index };
     });
     visibleVertices = draft.vertices.map(({ id }) => {
       const element = document.createElement('button');
@@ -144,17 +186,33 @@ export function createGraphBuilder(board, onChange) {
     onChange(draftSource(draft));
   }
 
+  function select(target) {
+    selected = target;
+    paint();
+    hint.textContent = instructions();
+  }
+
+  function activateEdge(index) {
+    if (mode === 'erase') {
+      commit(() => draft.edges.splice(index, 1));
+    } else {
+      select({ edge: index });
+      visibleEdges[index].line.focus({ preventScroll: true });
+    }
+  }
+
   function activateVertex(id) {
     if (mode === 'erase') {
       commit(() => removeVertex(draft, id));
-    } else if (mode === 'draw') {
-      if (selected === undefined) selected = id;
-      else {
-        commit(() => connectVertices(draft, selected, id), id);
-        selected = undefined;
-      }
-      paint();
-      hint.textContent = instructions();
+    } else if (selected?.vertex === id) {
+      select(undefined);
+    } else if (mode === 'draw' && selected?.vertex !== undefined) {
+      const from = selected.vertex;
+      select(undefined);
+      commit(() => connectVertices(draft, from, id), id);
+    } else {
+      select({ vertex: id });
+      visibleVertices.find(vertex => vertex.id === id).element.focus({ preventScroll: true });
     }
   }
 
@@ -162,18 +220,19 @@ export function createGraphBuilder(board, onChange) {
     const element = document.elementFromPoint(event.clientX, event.clientY);
     const vertex = element?.closest('[data-builder-vertex]');
     const edge = element?.closest('[data-builder-edge]');
-    return { vertex: vertex?.dataset.builderVertex, edge: edge?.dataset.builderEdge };
+    return { vertex: vertex?.dataset.builderVertex, edge: edge ? Number(edge.dataset.builderEdge) : undefined };
   }
 
   function point(event) {
     const rect = board.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const { clientWidth: width, clientHeight: height } = board;
+    const x = event.clientX - rect.left - board.clientLeft;
+    const y = event.clientY - rect.top - board.clientTop;
     const inset = 24;
     return {
-      x: Math.max(inset, Math.min(rect.width - inset, x)) * WIDTH / rect.width,
-      y: Math.max(inset, Math.min(rect.height - inset, y)) * HEIGHT / rect.height,
-      inside: x >= 0 && y >= 0 && x <= rect.width && y <= rect.height,
+      x: Math.max(inset, Math.min(width - inset, x)) * WIDTH / width,
+      y: Math.max(inset, Math.min(height - inset, y)) * HEIGHT / height,
+      inside: x >= 0 && y >= 0 && x <= width && y <= height,
     };
   }
 
@@ -184,16 +243,40 @@ export function createGraphBuilder(board, onChange) {
     ) < 24)?.id;
   }
 
+  function drawingTarget(location, hitTarget) {
+    const edge = edgeAt(draft, location, board.clientWidth / WIDTH, board.clientHeight / HEIGHT);
+    if (hitTarget.edge !== undefined && edge) return edge;
+    const id = hitTarget.vertex ?? nearbyVertex(location);
+    if (id !== undefined) return { ...getVertex(id), vertex: id };
+    return edge ?? location;
+  }
+
+  function drawConnection(start, end) {
+    if (start.edge !== undefined && start.edge === end.edge) return;
+    const endpoint = target => {
+      if (target.vertex !== undefined) return target.vertex;
+      if (target.edge !== undefined) return splitEdge(draft, target.edge, target);
+      return addVertex(draft, target);
+    };
+    commit(() => {
+      const from = endpoint(start);
+      const to = endpoint(end);
+      const connected = connectVertices(draft, from, to);
+      return connected || start.edge !== undefined || end.edge !== undefined;
+    });
+  }
+
   const preview = document.createElementNS(SVG, 'line');
   preview.classList.add('builder-preview');
   preview.setAttribute('vector-effect', 'non-scaling-stroke');
 
   board.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0) return;
-    const target = hit(event);
-    const start = point(event);
-    if (mode === 'draw') target.vertex ??= nearbyVertex(start);
-    if (mode === 'move' && target.vertex === undefined) return;
+    const hitTarget = hit(event);
+    const location = point(event);
+    const start = mode === 'draw' ? drawingTarget(location, hitTarget) : location;
+    const target = mode === 'draw' ? start : hitTarget;
+    if (mode === 'move' && target.vertex === undefined && target.edge === undefined) return;
     gesture = { ...target, start, clientX: event.clientX, clientY: event.clientY, pointer: event.pointerId };
     board.setPointerCapture(event.pointerId);
   });
@@ -203,11 +286,11 @@ export function createGraphBuilder(board, onChange) {
     gesture.moved ||= Math.hypot(event.clientX - gesture.clientX, event.clientY - gesture.clientY) >= 6;
     if (!gesture.moved) return;
     gesture.end = point(event);
-    if (mode === 'move') {
+    if (mode === 'move' && gesture.vertex !== undefined) {
       paint();
-    } else if (mode === 'draw' && gesture.edge === undefined) {
-      const destination = getVertex(hit(event).vertex ?? nearbyVertex(gesture.end)) ?? gesture.end;
-      lineBetween(preview, getVertex(gesture.vertex) ?? gesture.start, destination);
+    } else if (mode === 'draw') {
+      const destination = drawingTarget(gesture.end, hit(event));
+      lineBetween(preview, gesture.start, destination);
       edgeLayer.append(preview);
     }
   });
@@ -224,31 +307,44 @@ export function createGraphBuilder(board, onChange) {
     const end = point(event);
     cancelGesture();
     if (!end.inside) return;
-    if (mode === 'move' && moved) {
+    if (mode === 'move' && moved && vertex !== undefined) {
       if (nearbyVertex(end, vertex) === undefined) commit(() => Object.assign(getVertex(vertex), { x: end.x, y: end.y }));
       else hint.textContent = 'Leave a little space between vertices.';
-    } else if (mode === 'erase' && !moved) {
+    } else if (!moved && (vertex !== undefined || edge !== undefined)) {
       if (vertex !== undefined) activateVertex(vertex);
-      else if (edge !== undefined) commit(() => draft.edges.splice(Number(edge), 1));
-    } else if (mode === 'draw' && edge === undefined) {
+      else activateEdge(edge);
+    } else if (mode === 'draw') {
       if (moved) {
-        commit(() => {
-          const from = vertex ?? addVertex(draft, start);
-          const to = hit(event).vertex ?? nearbyVertex(end) ?? addVertex(draft, end);
-          return connectVertices(draft, from, to);
-        });
-      } else if (vertex !== undefined) {
-        activateVertex(vertex);
+        drawConnection(start, drawingTarget(end, hit(event)));
       } else {
         commit(() => {
           const id = addVertex(draft, end);
-          if (selected !== undefined) connectVertices(draft, selected, id);
+          if (selected?.vertex !== undefined) connectVertices(draft, selected.vertex, id);
         });
       }
     }
   });
+  board.addEventListener('dblclick', event => {
+    if (mode !== 'draw') return;
+    const target = drawingTarget(point(event), hit(event));
+    if (target.edge === undefined || target.edge !== selected?.edge) return;
+    event.preventDefault();
+    commit(() => splitEdge(draft, target.edge, target));
+  });
   board.addEventListener('pointercancel', cancelGesture);
   board.addEventListener('lostpointercapture', cancelGesture);
+  board.addEventListener('keydown', event => {
+    if (event.key !== 'Backspace' || event.isComposing || gesture || !selected) return;
+    const { vertex, edge } = selected;
+    const selectedElement = vertex !== undefined
+      ? visibleVertices.find(item => item.id === vertex)?.element
+      : visibleEdges[edge]?.line;
+    if (event.target !== selectedElement) return;
+    event.preventDefault();
+    if (vertex !== undefined) commit(() => removeVertex(draft, vertex));
+    else commit(() => draft.edges.splice(edge, 1));
+    board.focus({ preventScroll: true });
+  });
 
   tools.forEach(tool => tool.addEventListener('click', () => {
     mode = tool.dataset.builderTool;

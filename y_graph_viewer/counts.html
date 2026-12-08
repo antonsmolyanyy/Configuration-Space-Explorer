@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Abrams cell counts · Configuration Space Explorer</title><link rel="icon" type="image/png" sizes="32x32" href="favicon.png"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="counts.css?v=2"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Abrams cell counts · Configuration Space Explorer</title><link rel="icon" type="image/png" sizes="32x32" href="favicon.png"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="counts.css?v=4"></head><body>
 <header class="topbar"><a class="brand" href="./"><span class="brand-symbol">Y</span> Configuration Space Explorer</a><a id="back-to-viewer" href="./" class="back-link">← Particle viewer</a></header>
 <main class="count-main"><div id="count-view"><div class="count-heading"><div><p class="eyebrow">ABRAMS DISCRETIZED MODEL</p><h1>Count the cells.</h1><p class="subtitle">Choose disjoint graph factors, then assign the particle labels.</p></div><span class="model-tag">ORDERED · LABELED</span></div>
 <section class="count-grid"><form id="count-form" class="input-panel"><h2>The input graph</h2><p class="help">A finite simple graph. Each edge is an interval.</p><label for="preset">Example</label><select id="preset"><option value="y">Y graph</option><option value="interval">Interval</option><option value="circle">Triangle cycle (outline)</option><option value="lollipop">Lollipop</option><option value="star4">Four-arm star</option><option value="star5">Five-arm star</option><option value="double">Two branching hubs</option><option value="custom">Custom graph</option></select><label for="vertices">Vertex IDs</label><input id="vertices" value="o a b c" required><p class="fine-print">Separate with spaces or commas. Include isolated vertices.</p><label for="edges">Edges · one pair per line</label><textarea id="edges" rows="6" spellcheck="false">o a
@@ -41,8 +41,16 @@ o c</textarea><label for="particle-count">Number of labeled particles</label><in
     <div class="model-sidebar">
       <div class="particle-diagram">
         <h2 id="source-title"></h2>
-        <svg id="source-diagram" viewBox="0 0 216 180" role="img" aria-label="Input graph and particle positions" aria-describedby="selected-cell"></svg>
+        <div id="source-controls" hidden>
+          <div class="model-mode-switch" role="group" aria-label="Particle to place">
+            <button type="button" class="secondary-button" aria-pressed="true">Place A</button>
+            <button type="button" class="secondary-button" aria-pressed="false">Place B</button>
+          </div>
+          <p id="source-instructions" class="help">Choose a particle, then click a vertex or edge.</p>
+        </div>
+        <svg id="source-diagram" viewBox="0 0 216 180" role="group" aria-label="Original graph" aria-describedby="source-instructions selected-cell"></svg>
         <p id="selected-cell" aria-live="polite"></p>
+        <p id="source-status" class="help" role="status"></p>
       </div>
       <section id="square-inspector" class="square-inspector" aria-label="Square cells" hidden>
         <label for="square-picker">Squares</label>
@@ -56,4 +64,4 @@ o c</textarea><label for="particle-count">Number of labeled particles</label><in
     </div>
   </div>
 </section>
-</main><script type="module" src="counts.mjs?v=3"></script></body></html>
+</main><script type="module" src="counts.mjs?v=5"></script></body></html>

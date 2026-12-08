@@ -6,7 +6,7 @@
   <meta name="description" content="Explore two, three, or four labeled particles moving continuously on example graphs or a custom graph.">
   <title>Continuous viewer · Configuration Space Explorer</title>
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
   <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="viewer-page">
@@ -53,7 +53,7 @@
             </div>
           </div>
           <p id="builder-hint" class="builder-hint"></p>
-          <div id="graph-board" class="graph-board" data-mode="draw" role="group" aria-label="Graph drawing canvas" aria-describedby="builder-hint">
+          <div id="graph-board" class="graph-board" data-mode="draw" role="group" aria-label="Graph drawing canvas" aria-describedby="builder-hint" tabindex="-1">
             <svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-label="Graph edges"></svg>
             <div class="builder-vertices"></div>
           </div>
@@ -132,6 +132,6 @@
       </aside>
     </div>
   </main>
-  <script type="module" src="app.mjs?v=6"></script>
+  <script type="module" src="app.mjs?v=8"></script>
 </body>
 </html>

@@ -30,6 +30,11 @@ function cellButton(parent, cell, label, activate) {
     'aria-pressed': false,
   });
   svg(button, 'title', {}, label);
+  onActivate(button, activate);
+  return button;
+}
+
+function onActivate(button, activate) {
   button.addEventListener('click', activate);
   button.addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -37,41 +42,58 @@ function cellButton(parent, cell, label, activate) {
       activate();
     }
   });
-  return button;
 }
 
-function drawSource(diagram, sourceEdges, { nodes, segments }, placements) {
+function createSourceDiagram(diagram, sourceEdges, { nodes, segments }, vertexName, edgeName, onPlace) {
   diagram.replaceChildren();
-  const moving = new Map();
-  placements.forEach(({ edge, t }, particle) => {
-    if (edge !== undefined && t === undefined) moving.set(edge, particle);
-  });
-  segments.forEach((edge, index) => {
-    const style = moving.has(index) ? `source-arm particle-${moving.get(index)}` : 'source-arm';
-    for (const [start, end] of edge) line(diagram, start, end, style);
-  });
-
-  const fixed = new Set(placements.map(({ vertex }) => vertex));
-  for (const [vertex, { point: [cx, cy], hitRadius }] of nodes) {
-    const dot = svg(diagram, 'circle', { cx, cy, r: Math.min(4, hitRadius * 0.75), class: 'source-vertex' });
-    svg(dot, 'title', {}, vertex);
-    if (nodes.size <= 12 || fixed.has(vertex)) {
-      const label = vertex.length > 8 ? vertex.slice(0, 7) + '…' : vertex;
-      svg(diagram, 'text', { x: cx, y: cy + 17, class: 'source-label' }, label);
-    }
+  function target(label, factor) {
+    if (!onPlace) return svg(diagram, 'g', {});
+    const group = svg(diagram, 'g', { class: 'source-choice', role: 'button', tabindex: 0, 'aria-label': label });
+    svg(group, 'title', {}, label);
+    onActivate(group, () => onPlace(factor));
+    return group;
   }
 
-  placements.forEach(({ vertex, edge, t }, particle) => {
-    if (vertex === undefined && t === undefined) return;
-    let point = nodes.get(vertex)?.point;
-    if (edge !== undefined) {
-      const [start, end] = sourceEdges[edge];
-      point = pointAlong(nodes.get(start).point, nodes.get(end).point, t);
-    }
-    const [cx, cy] = point;
-    svg(diagram, 'circle', { cx, cy, r: 11, class: `particle-dot-svg particle-${particle}` });
-    svg(diagram, 'text', { x: cx, y: cy, class: 'particle-letter' }, particleNames[particle]);
+  const arms = segments.map((edge, index) => {
+    const group = target(`Edge ${edgeName(index)}`, ['e', index]);
+    return edge.map(([start, end]) => {
+      if (onPlace) line(group, start, end, 'source-edge-target');
+      return line(group, start, end, 'source-arm');
+    });
   });
+
+  const labels = new Map();
+  for (const [vertex, { point: [cx, cy], hitRadius }] of nodes) {
+    const group = target(`Vertex ${vertexName(vertex)}`, ['v', vertex]);
+    if (onPlace) svg(group, 'circle', { cx, cy, r: hitRadius, class: 'source-vertex-target' });
+    svg(group, 'circle', { cx, cy, r: Math.min(4, hitRadius * 0.75), class: 'source-vertex' });
+    const label = vertex.length > 8 ? vertex.slice(0, 7) + '…' : vertex;
+    labels.set(vertex, svg(group, 'text', { x: cx, y: cy + 17, class: 'source-label' }, label));
+  }
+  const markers = svg(diagram, 'g', { class: 'source-markers', 'aria-hidden': true });
+
+  return placements => {
+    markers.replaceChildren();
+    for (const [vertex, label] of labels) {
+      const visible = nodes.size <= 12 || placements.some(position => position.vertex === vertex);
+      label.setAttribute('visibility', visible ? 'visible' : 'hidden');
+    }
+    arms.forEach((edge, index) => {
+      const moving = placements.findIndex(({ edge, t }) => edge === index && t === undefined);
+      for (const arm of edge) arm.setAttribute('class', moving < 0 ? 'source-arm' : `source-arm particle-${moving}`);
+    });
+    placements.forEach(({ vertex, edge, t }, particle) => {
+      if (vertex === undefined && t === undefined) return;
+      let point = nodes.get(vertex)?.point;
+      if (edge !== undefined) {
+        const [start, end] = sourceEdges[edge];
+        point = pointAlong(nodes.get(start).point, nodes.get(end).point, t);
+      }
+      const [cx, cy] = point;
+      svg(markers, 'circle', { cx, cy, r: 11, class: `particle-dot-svg particle-${particle}` });
+      svg(markers, 'text', { x: cx, y: cy, class: 'particle-letter' }, particleNames[particle]);
+    });
+  };
 }
 
 function drawSquare(diagram, square, byId, label, select) {
@@ -120,6 +142,9 @@ export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cell
   const diagram = document.getElementById('configuration-diagram');
   const source = document.getElementById('source-diagram');
   const description = document.getElementById('selected-cell');
+  const sourceControls = document.getElementById('source-controls');
+  const sourceStatus = document.getElementById('source-status');
+  const sourceButtons = [...sourceControls.querySelectorAll('button')];
   const squarePicker = document.getElementById('square-picker');
   const squareDiagram = document.getElementById('square-diagram');
   const attachedSquares = document.getElementById('attached-squares');
@@ -132,6 +157,7 @@ export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cell
   const edges = cells.filter(cell => cell.dimension === 1);
   const squares = cells.filter(cell => cell.dimension === 2);
   const byId = new Map(cells.map(cell => [cell.id, cell]));
+  const byFactors = new Map(cells.map(cell => [JSON.stringify(cell.factors), cell]));
   const endpoints = edges.map(cell => cell.faces);
   const { positions, depths, cycle } = layoutGraph(vertices.map(cell => cell.id), endpoints, modelSize);
   const { nodes, segments: overviewSegments } = drawingGeometry(positions, endpoints);
@@ -159,22 +185,39 @@ export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cell
     kind === 'v' ? vertexName(value) : edgeName(value)
   ).join(', ') + ')';
   const label = cell => `${cell.dimension}-cell ${tuple(cell)}`;
+  const drawSource = createSourceDiagram(source, sourceEdges, sourceGeometry, vertexName, edgeName,
+    vertices.length > 0 ? placeOnSource : undefined);
   squarePicker.replaceChildren(new Option('Choose a square', '', true, true));
   squarePicker.options[0].disabled = true;
   for (const square of squares) squarePicker.add(new Option(tuple(square), square.id));
   squarePicker.onchange = () => select(byId.get(Number(squarePicker.value)));
 
+  const squareFill = svg(diagram, 'polygon', { class: 'selected-square-fill', 'aria-hidden': true });
   const cellLayer = svg(diagram, 'g', {});
   const overviewButtons = new Map();
   let localButtons = new Map();
   let selected;
+  let placements = [];
+  let activeParticle = 0;
   let activeSquare;
   let spatial;
   let in3D = false;
   let closed = false;
 
-  function showSource(placements) {
-    drawSource(source, sourceEdges, sourceGeometry, placements);
+  sourceControls.hidden = vertices.length === 0;
+  sourceStatus.textContent = '';
+  sourceButtons.forEach((button, particle) => {
+    button.setAttribute('aria-pressed', particle === activeParticle);
+    button.onclick = () => {
+      activeParticle = particle;
+      sourceButtons.forEach((item, index) => item.setAttribute('aria-pressed', index === particle));
+    };
+  });
+
+  function showSource(nextPlacements) {
+    placements = nextPlacements;
+    drawSource(placements);
+    if (drag?.active) sourceStatus.textContent = '';
     description.textContent = placements.map(({ vertex, edge }, particle) => {
       const placement = vertex === undefined ? `on ${edgeName(edge)}` : `at ${vertexName(vertex)}`;
       return `${particleNames[particle]} ${placement}`;
@@ -182,8 +225,22 @@ export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cell
   }
 
   function showInspection() {
+    if (!selected) return;
+    sourceStatus.textContent = `Selected ${label(selected)}.`;
     showSource(selected.factors.map(([kind, value]) =>
       kind === 'v' ? { vertex: value } : { edge: value }));
+  }
+
+  function placeOnSource(factor) {
+    const factors = placements.map(({ vertex, edge }) => vertex === undefined ? ['e', edge] : ['v', vertex]);
+    factors[activeParticle] = factor;
+    if (drag?.active) inspectButton.click();
+    const cell = byFactors.get(JSON.stringify(factors));
+    select(cell);
+    if (!cell) {
+      showSource(factors.map(([kind, value]) => kind === 'v' ? { vertex: value } : { edge: value }));
+      sourceStatus.textContent = 'No Abrams cell. Choose locations that do not share a vertex, including the endpoints of any selected edge.';
+    }
   }
 
   function highlightFaces(cell, highlighted) {
@@ -198,21 +255,29 @@ export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cell
     highlightFaces(selected, false);
     highlightFaces(activeSquare, false);
     selected = cell;
-    overviewButtons.get(cell.id)?.setAttribute('aria-pressed', true);
+    overviewButtons.get(cell?.id)?.setAttribute('aria-pressed', true);
 
     // Keep a square open while the user inspects one of its own edges.
-    const square = cell.dimension === 2 ? cell : activeSquare?.faces.includes(cell.id) ? activeSquare : undefined;
+    const square = cell?.dimension === 2 ? cell : activeSquare?.faces.includes(cell?.id) ? activeSquare : undefined;
     if (square !== activeSquare) {
       activeSquare = square;
+      if (square) {
+        // The first two faces form opposite sides with the same orientation.
+        const [left, right] = square.faces.slice(0, 2).map(id => byId.get(id).faces);
+        const corners = [left[0], right[0], right[1], left[1]];
+        squareFill.setAttribute('points', corners.map(id => positions.get(id).join(',')).join(' '));
+      } else {
+        squareFill.removeAttribute('points');
+      }
       squarePicker.value = square?.id ?? '';
       squareDiagram.classList.toggle('no-square-selected', !square);
       localButtons = drawSquare(squareDiagram, square, byId, label, select);
     }
-    for (const [id, button] of localButtons) button.setAttribute('aria-pressed', id === cell.id);
+    for (const [id, button] of localButtons) button.setAttribute('aria-pressed', id === cell?.id);
     highlightFaces(selected, true);
     highlightFaces(activeSquare, true);
 
-    const cofaces = squareCofaces.get(cell.id) ?? [];
+    const cofaces = squareCofaces.get(cell?.id) ?? [];
     attachedSquares.hidden = cofaces.length === 0;
     squareLinks.replaceChildren();
     for (const coface of cofaces) {
@@ -228,8 +293,11 @@ export function drawModel({ vertices: sourceVertices, edges: sourceEdges }, cell
     }
 
     spatial?.highlight(selected, activeSquare);
-    drag?.startFrom(cell);
-    showInspection();
+    dragButton.disabled = !cell;
+    if (cell) {
+      drag?.startFrom(cell);
+      showInspection();
+    }
   }
 
   // The endpoints are recorded faces. Drawing coordinates do not add attachments.

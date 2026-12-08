@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { createGraphBuilder } from './graph-builder.mjs?v=2';
+import { createGraphBuilder } from './graph-builder.mjs?v=4';
 import { graphPresets } from './graph-presets.mjs';
 import { graphFragment, readGraphFragment, viewerInput } from './graph-transfer.mjs';
 import { advanceGraphSegment, createViewerGraph, graphDistance, initialParticles, planGraphRoute } from './viewer-graph.mjs';
